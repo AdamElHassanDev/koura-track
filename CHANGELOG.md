@@ -4,6 +4,12 @@ Every build that was installed in the game, newest first. "Driven" means the own
 
 Smoothness figures come from `koura/survey.py`: the share of road length where the slope changes by more than 2 % (or 5 %) within 8 m. A race-track-smooth road has none.
 
+## Koura Btouratij Whole Village · Uphill garage and pale house · 2026-12-02
+
+- Split the uphill garage from the villa, used the filmed shutter and blockwork, and removed the fence across the garage approach.
+- Moved the pale house to the footprint identified in the tour and aerial. Modelled its projecting porch, shutters, barred entrance and AC unit. Repositioned the parking apron and removed the painted centre line through the bend.
+- Compared four rendered views with the footage and verified matching geometry for all 148 road meshes. The revision was installed after offline checks. An in-game check is pending.
+
 ## Koura Btouratij Whole Village · Uphill villa and limestone wall · 2026-12-02
 
 - Recreated the uphill villa’s limestone finish, covered veranda and rooftop equipment using the 1080p street tour. Rectified a new texture from the actual retaining wall opposite it.
