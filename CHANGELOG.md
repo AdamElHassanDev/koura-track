@@ -4,6 +4,26 @@ Every build that was installed in the game, newest first. "Driven" means the own
 
 Smoothness figures come from `koura/survey.py`: the share of road length where the slope changes by more than 2 % (or 5 %) within 8 m. A race-track-smooth road has none.
 
+## Koura Btouratij Whole Village · Uphill villa and limestone wall · 2026-12-02
+
+- Recreated the uphill villa’s limestone finish, covered veranda and rooftop equipment using the 1080p street tour. Rectified a new texture from the actual retaining wall opposite it.
+- Five noon GT3 RS stops passed in CSP 0.2.11.
+
+## Koura Btouratij Whole Village · Ground and planting · 2026-12-02
+
+- Blended green verges and close-range ground grain from the aerial imagery across the cadastral area. Added 12 mapped trees and shrubs at the memorial turn, carport, civic fork and uphill retaining wall.
+- Seven daylight GT3 RS stops passed in CSP 0.2.11, including both perimeter roads. The median was 265 FPS.
+
+## Koura Btouratij Whole Village · Cadastral coverage · 2026-12-02
+
+- Extended the village preview to the full Btouratij cadastral boundary, with high-resolution aerial ground and two residential road sections outside the earlier combined build.
+- All 166 exported road samples and six in-game GT3 RS stops passed on the two extensions. The largest measured height difference on 6,550 shared road samples was 1.35 cm.
+
+## Koura Btouratij Street Review · Roadside walls · 2026-12-02
+
+- Cleared two walls from the asphalt near the memorial and carport and extended the uphill limestone retaining wall by 21.9 m.
+- Four noon GT3 RS stops passed in CSP 0.2.11.
+
 ## Koura Btouratij Frontage Review · 2026-12-02
 
 - Modelled the municipality's pointed limestone arcade and balustrade and the two projecting balconies of the house by the mosque.

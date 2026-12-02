@@ -5,6 +5,8 @@ calls the fork's pipeline.  Usage (from the project root):
 
 Options: --res N (terrain grid, default from zone.json), --buf M (override route buffer), --name ID,
 --no-imagery, --no-canopy, --overrides DIR, --out DIR, --fine-ground, --fine-kart-imagery.
+--include-ground GEOJSON adds one connected WGS84 region to the detailed stage.
+--ground-detail GEOJSON adds reference-based close-range ground detail in that area.
 Kart site: --kart-survey PATH, --kart-layout (requires surveyed timing and pit positions).
 Performance profile: --performance baseline|lod|horizon|atlas|full.
 Background ground trial: --background on stages with a background part.
@@ -30,7 +32,7 @@ from openlaps.geo import BBox, LocalProjection
 from openlaps.sources import osm as OSM, rasters
 import kart_pts
 from kart_geometry import read_layout, surveyed_geometry
-from stages import stage_zone
+from stages import read_wgs84_area, stage_zone
 from verify_network import record_network
 from openlaps import roads as _roads
 
@@ -54,8 +56,26 @@ perf_step = PERFORMANCE_STEPS.index(performance)
 O = ZONE["origin"]
 rect = tuple(float(v) for v in ZONE["stages"][STAGE]["expected"]["rect_local_m"])
 proj = LocalProjection.marco(O["lat"], O["lon"], rect)
-bbox = proj.bbox()
 zona = stage_zone(ZONE, STAGE, proj, BUF)
+road_cell = "0.5" if zona.area < 12e6 and (rect[2] - rect[0]) * (rect[3] - rect[1]) < 30e6 else "1.5"
+supplement = None
+if "--include-ground" in sys.argv:
+    if TIMED_KART:
+        raise SystemExit("--include-ground requires a free-roam build")
+    supplement = read_wgs84_area(Path(opt("--include-ground")), proj)
+    if not zona.intersects(supplement):
+        raise SystemExit("Additional detailed ground must meet the existing stage")
+    zona = zona.union(supplement)
+    # Extend the same aligned terrain grid. The road solver keeps the
+    # original graph input, origin and sampling configuration.
+    west, south, east, north = zona.bounds
+    grid = 512.0
+    rect = (min(rect[0], grid * math.floor(west / grid)),
+            min(rect[1], grid * math.floor(south / grid)),
+            max(rect[2], grid * math.ceil(east / grid)),
+            max(rect[3], grid * math.ceil(north / grid)))
+    proj = LocalProjection.marco(O["lat"], O["lon"], rect)
+bbox = proj.bbox()
 log(f"stage {STAGE}: rect {rect}, zone {zona.area / 1e6:.2f} km2 (expected {ZONE['stages'][STAGE]['expected']['zone_km2']}), origin {O['lat']},{O['lon']}")
 
 def fetch_osm():
@@ -257,6 +277,11 @@ args.koura_terrain_lod = 1500 if perf_step >= 1 else 0
 args.koura_horizon_underlayer = perf_step >= 2
 args.koura_terrain_atlas = perf_step >= 3
 args.koura_material_library = perf_step < 4
+if "--ground-detail" in sys.argv:
+    detail_area = read_wgs84_area(Path(opt("--ground-detail")), proj).intersection(zona)
+    if detail_area.is_empty:
+        raise SystemExit("Ground detail area misses the current stage")
+    args.koura_ground_detail_area = detail_area
 log(f"  performance profile: {performance}")
 if "--background" in sys.argv:
     from background_roads import find_connectors
@@ -299,6 +324,8 @@ if not args.sin_orto:
         bounds = (float(x.min()), float(y.min()), float(x.max()), float(y.max()))
         if zona.intersects(box(*bounds).buffer(args.tesela * math.sqrt(2))):
             fine_boxes.append(bounds)
+if supplement is not None and "--fine-ground" in sys.argv and not args.sin_orto:
+    fine_boxes.append(supplement.bounds)
     if fine_boxes:
         fine_ortho = rasters.XYZRaster("lb_xyz", log=log, zoom=19)
         args.koura_fine_ground = {"fine_boxes": fine_boxes, "fine_ortho": fine_ortho}
@@ -330,7 +357,7 @@ args.zona_fn = lambda p: zona
 sp = [s for s in ZONE["spawn_points"] if zona.contains(Point(*[float(v) for v in proj.to_local(s["lon"], s["lat"])]))]
 args.spawns = [tuple(float(v) for v in proj.to_local(s["lon"], s["lat"])) for s in sp]
 for i, s in enumerate(sp): log(f"slot {i}: {s['name']}")
-os.environ.setdefault("KOURA_CELDA", "0.5" if zona.area < 12e6 and (rect[2] - rect[0]) * (rect[3] - rect[1]) < 30e6 else "1.5")
+os.environ.setdefault("KOURA_CELDA", road_cell)
 if "--no-imagery" not in sys.argv: prefetch_imagery(zona)
 if fine_boxes:
     margin = args.tesela * math.sqrt(2)

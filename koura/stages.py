@@ -1,7 +1,10 @@
 """Construct the detailed-ground polygon from the stage definition."""
 
+import json
+
 import numpy as np
-from shapely.geometry import LineString, Point, box
+from shapely import transform
+from shapely.geometry import LineString, Point, box, shape
 from shapely.ops import unary_union
 
 
@@ -26,3 +29,22 @@ def _parts(zone, stage, proj, buffer_m):
 
 def stage_zone(zone, stage, proj, buffer_m=None):
     return unary_union(list(_parts(zone, stage, proj, buffer_m))).buffer(0)
+
+
+def read_wgs84_area(path, projection):
+    """Load one WGS84 GeoJSON region and project it into the pinned map grid."""
+    document = json.loads(path.read_text(encoding="utf-8"))
+    if document["type"] == "FeatureCollection":
+        features = document["features"]
+        if len(features) != 1:
+            raise ValueError("Supply one detailed-ground boundary feature")
+        document = features[0]
+    if document["type"] == "Feature":
+        document = document["geometry"]
+    area = shape(document)
+    if area.geom_type not in ("Polygon", "MultiPolygon") or area.is_empty or not area.is_valid:
+        raise ValueError("The detailed-ground boundary must be a valid WGS84 polygon")
+    west, south, east, north = area.bounds
+    if not (-180 <= west < east <= 180 and -90 <= south < north <= 90):
+        raise ValueError("The detailed-ground boundary has invalid longitude or latitude")
+    return transform(area, projection.to_local, interleaved=False)

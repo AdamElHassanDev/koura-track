@@ -2481,7 +2481,7 @@ index 255e809..f264cdd 100644
          # el juego mide la distancia al centro de la malla: una malla más grande que la celda base se apaga más
          # lejos, para que nada de lo que lleva dentro desaparezca antes que con celdas pequeñas
 diff --git a/openlaps/pipeline.py b/openlaps/pipeline.py
-index bd1fc54..66426ec 100644
+index bd1fc54..c949ccf 100644
 --- a/openlaps/pipeline.py
 +++ b/openlaps/pipeline.py
 @@ -5,6 +5,7 @@ import math
@@ -2612,6 +2612,15 @@ index bd1fc54..66426ec 100644
  
      # ------------------------------------------------------------ terreno
      log("5/7 Terreno: tallado y textura…")
+@@ -338,7 +389,7 @@ def run(args, log=print, proj=None, scene=None, osm_data=None, pedazo=None, cat_
+             paths.append((np.column_stack([x, y]), 1.3))
+     paths += [(c, w) for c, w in cob.secos]     # cauces secos (ramblas, arroyos intermitentes)
+     painter = T.GroundPainter(lc, proj, args.temporada, rd["road_polys"], paths, areas, blds_poly, water_poly, s2=s2,
+-                              ortho=orto)
++                              ortho=orto, detail_area=getattr(args, "koura_ground_detail_area", None))
+     if not getattr(args, "sin_cunetas", False):
+         terr.cunetas(net, rd["ground_union"] if rd.get("sidewalks_core") is None or rd["ground_union"] is None
+                      else unary_union([rd["ground_union"], rd["sidewalks_core"]]),
 @@ -346,15 +397,33 @@ def run(args, log=print, proj=None, scene=None, osm_data=None, pedazo=None, cat_
      if pedazo is not None:
          terr.solo = pedazo
@@ -3966,7 +3975,7 @@ index e65f7e9..92aaaa3 100644
      import rasterio.transform
      from .cache import fetch
 diff --git a/openlaps/terrain.py b/openlaps/terrain.py
-index 91c778b..ff66803 100644
+index 91c778b..d10a5b6 100644
 --- a/openlaps/terrain.py
 +++ b/openlaps/terrain.py
 @@ -404,77 +404,136 @@ class Terrain:
@@ -4169,7 +4178,19 @@ index 91c778b..ff66803 100644
  
  
  CUNETA_ANCHO = 1.6        # m desde la orilla de la calzada hasta donde la cuneta vuelve al terreno
-@@ -583,7 +642,7 @@ class GroundPainter:
+@@ -566,9 +625,10 @@ class GroundPainter:
+     """Hornea la textura de cada tesela de terreno."""
+ 
+     def __init__(self, landcover, proj, season, road_polys, paths, areas, buildings_poly, water_poly, s2=None,
+-                 ortho=None):
++                 ortho=None, detail_area=None):
+         self.s2 = s2
+         self.ortho = ortho
++        self.detail_area = detail_area
+         self.lc = landcover
+         self.proj = proj
+         self.season = 0 if season == "seca" else 1
+@@ -583,12 +643,16 @@ class GroundPainter:
          self.buildings = buildings_poly
          self.water = water_poly
  
@@ -4178,7 +4199,16 @@ index 91c778b..ff66803 100644
          W = int(round((x1 - x0) / mpp))
          H = int(round((y1 - y0) / mpp))
          px = x0 + (np.arange(W) + 0.5) * mpp
-@@ -613,10 +672,14 @@ class GroundPainter:
+         py = y1 - (np.arange(H) + 0.5) * mpp
+         PX, PY = np.meshgrid(px, py)
++        detail = None
++        if self.detail_area is not None and self.detail_area.intersects(shapely.box(x0, y0, x1, y1)):
++            detail = shapely.contains_xy(self.detail_area, PX, PY).astype(np.float32)
++            detail = gaussian_filter(detail, sigma=1.6/mpp, mode="nearest")
+         # cobertura de suelo a 10 m, con borde difuminado por ruido para que no se vean cuadros
+         jx = PX + (fbm(PX, PY, 9.0, 2, 11) - 0.5) * 14
+         jy = PY + (fbm(PX, PY, 9.0, 2, 23) - 0.5) * 14
+@@ -613,10 +677,14 @@ class GroundPainter:
          col = col * (1 - patch * 0.6) + dirt * patch * 0.6
          # imagen Sentinel-2 (10 m) como base: da los colores y manchas reales del lugar;
          # lo procedural solo aporta el grano fino que el satélite no ve
@@ -4195,7 +4225,72 @@ index 91c778b..ff66803 100644
              ph = ph * (0.94 + 0.12 * n2)[..., None]
              col = np.where(ok[..., None], ph * 0.94 + col * 0.06, col)
          elif self.s2 is not None:
-@@ -686,10 +749,12 @@ def mosaic(tiles, proj, mpp_out=2.0):
+@@ -633,11 +701,30 @@ class GroundPainter:
+         rockw = np.clip((slope - 32) / 12, 0, 1)
+         rock = rockw[..., None] * (0.6 + 0.4 * n2[..., None])
+         col = col * (1 - rock) + np.array([128, 118, 108], np.float32) * rock
++        if detail is not None:
++            # Retain orchard rows, shade and stone visible in the orthophoto.
++            # Its green-excess signal resolves garden strips that a 10 m
++            # land-cover cell records as built ground.
++            red, green, blue = np.moveaxis(col, -1, 0)
++            aerial_green = np.clip((2*green-red-blue-7)/40, 0, 1)
++            planted = np.isin(cls, [C.WC_TREE, C.WC_GRASS, C.WC_SHRUB, C.WC_WETLAND])
++            growing = np.maximum(aerial_green, planted * .30) * (1-rockw)
++            dry_stone = np.isin(cls, [C.WC_BARE, C.WC_BUILT]).astype(np.float32)
++            grain = (fbm(PX, PY, 1.85, 3, 71)-.5) * 16
++            rgb_shift = growing[..., None] * np.array([-14., 13., -7.], dtype=np.float32)
++            strength = detail * (1-rockw) * (1-.48*dry_stone)
++            col += (rgb_shift + grain[..., None]) * strength[..., None]
+         # máscara del shader multicapa: R pasto, G tierra, B roca, A hojarasca
+         m = np.zeros(PX.shape + (4,), np.float32)
+         m[..., 0] = np.isin(cls, [C.WC_GRASS, C.WC_CROP, C.WC_SHRUB, C.WC_WETLAND, C.WC_MOSS])
+         m[..., 1] = np.isin(cls, [C.WC_BARE, C.WC_BUILT, C.WC_SNOW]) | ~np.isin(cls, list(C.GROUND_COLORS))
+         m[..., 3] = np.isin(cls, [C.WC_TREE, C.WC_MANGROVE])
++        if detail is not None:
++            # Dilute the dirt overlay on aerially identified verge plants and
++            # keep close-up grass grain out of water and steep exposed rock.
++            leaf = detail * growing
++            m[..., 0] = np.maximum(m[..., 0], leaf)
++            m[..., 1] *= 1 - .72*leaf
+         m[..., 1] = np.maximum(m[..., 1], patch[..., 0])
+         m[..., 2] = rockw
+         m[..., :2] *= (1 - rockw)[..., None]
+@@ -669,16 +756,31 @@ class GroundPainter:
+             d.line(to_px(c), fill=(156, 132, 100, 230), width=max(1, int(width / mpp)), joint="curve")
+         # orilla de terracería y sombra de contacto bajo las calles
+         cerca = sorted(int(k) for k in self._orillas_idx.query(tb)) if self._orillas_idx is not None else []
++        shoulder = Image.new("L", (W, H)) if detail is not None else None
++        shoulder_draw = ImageDraw.Draw(shoulder) if shoulder is not None else None
+         for k in cerca:
+             if not self.road_polys[k][0].intersects(tb):
+                 continue
+             g = self._orillas[k].intersection(tb)
+             for gg in _polys(g):
+-                d.polygon(to_px(gg.exterior.coords), fill=(120, 104, 84, 210))
++                outline = to_px(gg.exterior.coords)
++                if shoulder_draw is None:
++                    d.polygon(outline, fill=(120, 104, 84, 210))
++                else:
++                    shoulder_draw.polygon(outline, fill=255)
++        if shoulder is not None:
++            # Blending keeps visible vegetation at the edge instead of painting
++            # the same opaque brown margin alongside every road.
++            edge_strength = 210*(1-detail) + (102 - 54*growing + 17*(n2-.5))*detail
++            alpha = np.asarray(shoulder, dtype=np.float32) * edge_strength / 255
++            img.paste((120, 104, 84), mask=Image.fromarray(alpha.astype(np.uint8)))
+         if self.buildings is not None and self.buildings.intersects(tb):
+             for gg in _polys(self._edif_sombra.intersection(tb)):
+                 d.polygon(to_px(gg.exterior.coords), fill=(70, 62, 54, 150))
+-        return img.filter(ImageFilter.SMOOTH)
++        smoothed = img.filter(ImageFilter.SMOOTH)
++        if detail is None:
++            return smoothed
++        return Image.composite(img, smoothed, Image.fromarray((detail*255).astype(np.uint8)))
+ 
+ 
+ def mosaic(tiles, proj, mpp_out=2.0):
+@@ -686,10 +788,12 @@ def mosaic(tiles, proj, mpp_out=2.0):
      W = int((proj.xmax - proj.xmin) / mpp_out) + 1
      H = int((proj.ymax - proj.ymin) / mpp_out) + 1
      out = Image.new("RGB", (W, H), (0, 0, 0))
