@@ -29,7 +29,7 @@ from openlaps.__main__ import parser
 from openlaps.geo import BBox, LocalProjection
 from openlaps.sources import osm as OSM, rasters
 import kart_pts
-from kart_geometry import read_layout
+from kart_geometry import read_layout, surveyed_geometry
 from stages import stage_zone
 from verify_network import record_network
 from openlaps import roads as _roads
@@ -352,7 +352,11 @@ if zona.covers(kart["poly"].centroid):
         from shapely.geometry import Polygon as _Polygon
         from koura.kart.ribbon import build_ribbon
 
-        rpos, ruv, rfaces, _edges, rreport = build_ribbon(kart_data, proj)
+        rpos, ruv, rfaces, edges, rreport = build_ribbon(kart_data, proj)
+        if kart_data.get("aprons"):
+            # Trim the apron against the mesh that will be exported, so the
+            # two pavements meet even where the ribbon differs from the trace.
+            kart = surveyed_geometry(kart_data, proj, racing_footprint=edges["footprint"])
         kart["ribbon"] = (rpos[:, :2], ruv, rfaces)
         outer = kart["outline"].exterior
         kart["site"] = _Polygon(outer).union(kart["poly"]).buffer(3.0)

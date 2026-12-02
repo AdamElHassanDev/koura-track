@@ -276,7 +276,7 @@ def _surfaces():
     racing = None
     for section in cfg.sections():
         if section.startswith("SURFACE_"):
-            cfg[section]["IS_VALID_TRACK"] = "0"
+            cfg[section]["IS_VALID_TRACK"] = "1" if cfg[section]["KEY"] == "KERB" else "0"
             if cfg[section]["KEY"] == "KART":
                 racing = section
     if racing is None:

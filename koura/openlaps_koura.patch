@@ -2835,7 +2835,7 @@ index 8aba20d..64c3e4d 100644
          return EU
      return GENERIC
 diff --git a/openlaps/roads.py b/openlaps/roads.py
-index cc51fa9..33069c8 100644
+index cc51fa9..add7482 100644
 --- a/openlaps/roads.py
 +++ b/openlaps/roads.py
 @@ -19,6 +19,7 @@ Pasos del algoritmo (ver README para la explicación larga):
@@ -3337,7 +3337,7 @@ index cc51fa9..33069c8 100644
  def _superficie_comun(scene, piezas, extra, en_estructura, celda, banda, sigma, cuenta):
      """Un nivel del repaso (ver armonizar_calzadas): ajusta `piezas` (y `extra`, que solo opina y se mueve donde
      va a ras de las demás) a una superficie común. Devuelve los campos para lo que va pegado a la calzada."""
-@@ -1798,6 +2094,171 @@ def _agrupar_cruces(net, solape_min=0.5):
+@@ -1798,6 +2094,174 @@ def _agrupar_cruces(net, solape_min=0.5):
      return out, cascos
  
  
@@ -3387,8 +3387,12 @@ index cc51fa9..33069c8 100644
 +        return
 +    poly = KART["poly"]
 +    surfaces = KART.get("surfaces", ((poly, "asfalto_cruce", "ROAD"),))
++    ribbon = KART.get("ribbon")
 +    parts = []
 +    for geometry, material, physics in surfaces:
++        if ribbon is not None and physics == "KART":
++            parts.append((ribbon[0], ribbon[2], material, physics))
++            continue
 +        points, triangles, offset = [], [], 0
 +        for component in iter_polys(geometry):
 +            if component.area <= 1.0:
@@ -3424,7 +3428,6 @@ index cc51fa9..33069c8 100644
 +        scene.textures[key] = png(image)
 +        scene.material("kart_asphalt", key, specular=0.08, ambient=0.42, diffuse=0.56)
 +    surfaces_xyz = []
-+    ribbon = KART.get("ribbon")
 +    for xy, faces, material, physics in parts:
 +        if ribbon is not None and physics == "KART":
 +            # Koura 2026-12-02: the racing surface is a structured ribbon (koura/kart/ribbon.py) in its own
@@ -3509,7 +3512,7 @@ index cc51fa9..33069c8 100644
  def _altura_cruce(inc, centros):
      """Función (xy Nx2) -> z de la superficie de un cruce.
  
-@@ -1888,7 +2349,7 @@ def _caras_en_vado(net, e, pos, faces):
+@@ -1888,7 +2352,7 @@ def _caras_en_vado(net, e, pos, faces):
  
  
  def build_roads(net: RoadNetwork, scene, buildings_poly=None, water_poly=None, urban_poly=None, log=print,
@@ -3518,7 +3521,7 @@ index cc51fa9..33069c8 100644
      """Genera calzadas, cruces, rayas, topes, banquetas, defensas, puentes y túneles.
  
      Devuelve un dict con los datos que necesitan el terreno, la vegetación y la textura del suelo.
-@@ -2079,6 +2540,8 @@ def build_roads(net: RoadNetwork, scene, buildings_poly=None, water_poly=None, u
+@@ -2079,6 +2543,8 @@ def build_roads(net: RoadNetwork, scene, buildings_poly=None, water_poly=None, u
              verts, faces = np.vstack(vs), np.vstack(fs)
          if len(faces) == 0:
              continue
@@ -3527,7 +3530,7 @@ index cc51fa9..33069c8 100644
          # altura: mezcla de los planos de cada calle que llega (ver _altura_cruce)
          zf = _altura_cruce(inc, centros)
          z = zf(verts)
-@@ -2131,15 +2594,70 @@ def build_roads(net: RoadNetwork, scene, buildings_poly=None, water_poly=None, u
+@@ -2131,15 +2597,70 @@ def build_roads(net: RoadNetwork, scene, buildings_poly=None, water_poly=None, u
          # solo el contorno del cruce (los vértices de earcut están todos en el contorno)
          surf_pts.append(pos)
  
@@ -3600,7 +3603,7 @@ index cc51fa9..33069c8 100644
      if rails:
          stats["vias_m"] = _rieles(scene, rails, carve_pts)
      _crossings_and_bumps(net, scene, stats)
-@@ -2467,14 +2985,32 @@ def _line(scene, e, a, b, offset, width, mat, dashed=None):
+@@ -2467,14 +2988,32 @@ def _line(scene, e, a, b, offset, width, mat, dashed=None):
          scene.add("rayas", mat, p, uv, f)
  
  

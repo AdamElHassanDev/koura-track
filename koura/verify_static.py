@@ -137,6 +137,41 @@ def style_measurements(log, geo):
     return outcome(region == "lb" and olives and difference is not None and difference <= 10), stats
 
 
+def timed_kart_start_checks(inspection, glb, pitboxes):
+    import numpy as np
+    from ride import heights, road_tris
+    from scipy.spatial import cKDTree
+
+    if not glb.is_file():
+        return {"status": "unavailable", "measured": {"reason": "Missing collision export"}}
+    if pitboxes is None or not str(pitboxes).isdigit() or int(pitboxes) < 1:
+        return {"status": "fail", "measured": {"reason": "Invalid timed layout pitboxes count"}}
+    by_name = {name: matrix for _, name, _, matrix, _ in inspection["dummies"]}
+    count = int(pitboxes)
+    expected = {
+        "KART": [f"AC_START_{i}" for i in range(count)] + ["AC_HOTLAP_START_0"],
+        "PITLANE": [f"AC_PIT_{i}" for i in range(count)],
+    }
+    missing = [name for names in expected.values() for name in names if name not in by_name]
+    checks = {}
+    for surface, names in expected.items():
+        matched = [name for name in names if name in by_name]
+        if not matched:
+            continue
+        try:
+            triangles = road_tris(glb, f"1{surface}_")
+        except ValueError:
+            return {"status": "fail", "measured": {"reason": f"Missing {surface} collision mesh"}}
+        centres = triangles.mean(axis=1)[:, (0, 2)]
+        radius = np.linalg.norm(triangles[:, :, (0, 2)] - centres[:, None, :], axis=2).max()
+        x, y, z = np.array([by_name[name][12:15] for name in matched]).T
+        clearance = y - heights(triangles, cKDTree(centres), radius, x, z)
+        checks.update({name: float(value) if np.isfinite(value) else None
+                       for name, value in zip(matched, clearance)})
+    good = not missing and all(value is not None and 0 <= value <= 0.75 for value in checks.values())
+    return {"status": outcome(good), "measured": {"missing_markers": missing, "surface_clearance_m": checks}}
+
+
 def verify(stage, output, name, build_log, report, baseline, config):
     track = output / "assetto_corsa" / name
     glb = output / f"{name}.glb"
@@ -152,6 +187,7 @@ def verify(stage, output, name, build_log, report, baseline, config):
     env.setdefault("OPENLAPS_CACHE", str(ROOT / config["cache"]))
     env.setdefault("OPENBLAS_NUM_THREADS", "1")
     checks = {}
+    timed_kart = stage == "K" and name == "koura_karting_mania"
 
     def add(number, status, measured, *raw, hard=True):
         checks[number] = {
@@ -200,9 +236,11 @@ def verify(stage, output, name, build_log, report, baseline, config):
         pits = sum(count for key, count in markers.items() if re.fullmatch(r"AC_PIT_\d+", key))
         pitboxes = optional_json(ui_path).get("pitboxes")
         good_pits = pitboxes is not None and str(pitboxes).isdigit() and pits == int(pitboxes)
-        add(4, outcome(markers["AC_PIT_0"] == markers["AC_START_0"] == 1 and good_pits),
+        timing = [f"AC_TIME_{gate}_{side}" for gate in (0, 1) for side in "LR"] if timed_kart else []
+        missing_timing = [marker for marker in timing if markers[marker] != 1]
+        add(4, outcome(markers["AC_PIT_0"] == markers["AC_START_0"] == 1 and good_pits and not missing_timing),
             {"pit_markers": pits, "pitboxes": pitboxes, "AC_PIT_0": markers["AC_PIT_0"],
-             "AC_START_0": markers["AC_START_0"]}, inspect_json, ui_path)
+             "AC_START_0": markers["AC_START_0"], "missing_timing_markers": missing_timing}, inspect_json, ui_path)
         physics = [mesh["name"] for mesh in meshes if re.match(r"^\d+WALL_", mesh["name"])]
         col = sum(mesh_group(mesh) == "col" for mesh in physics)
         boundary = sum(mesh_group(mesh) == "limite" for mesh in physics)
@@ -233,6 +271,8 @@ def verify(stage, output, name, build_log, report, baseline, config):
             inspect_json, kn5, hard=size_required)
         try:
             network_checks = verify_network(stage, sidecar, inspection, geo, glb=glb if glb.is_file() else None)
+            if timed_kart:
+                network_checks[18] = timed_kart_start_checks(inspection, glb, pitboxes)
         except (KeyError, OSError, ValueError) as error:
             for number in (14, 16, 17, 18):
                 add(number, "unavailable", {"reason": str(error)}, sidecar, geo_path, inspect_json)
@@ -283,14 +323,17 @@ def verify(stage, output, name, build_log, report, baseline, config):
                              stats["breaks_per_km"] <= stats["reference_breaks_per_km"])
         add(8, status, stats, raw, stats_path)
 
-    rc, captured, raw = tool(9, FORK / "tools/trafico_check.py", [track])
-    if rc == 0:
-        try:
-            status, stats = traffic_measurements(track, stage, sidecar, geo, captured)
-        except (KeyError, OSError, ValueError) as error:
-            add(9, "fail", {"reason": str(error)}, raw, geo_path, sidecar)
-        else:
-            add(9, status, stats, raw, geo_path, sidecar, track / "data/traffic.json")
+    if timed_kart:
+        add(9, "not_applicable", {"reason": "Timed layout uses an AI racing line"})
+    else:
+        rc, captured, raw = tool(9, FORK / "tools/trafico_check.py", [track])
+        if rc == 0:
+            try:
+                status, stats = traffic_measurements(track, stage, sidecar, geo, captured)
+            except (KeyError, OSError, ValueError) as error:
+                add(9, "fail", {"reason": str(error)}, raw, geo_path, sidecar)
+            else:
+                add(9, status, stats, raw, geo_path, sidecar, track / "data/traffic.json")
 
     draw_cap = options.get("draw_calls_p95", None if baseline else DRAW_CALLS_P95_LIMIT)
     rc, captured, raw = tool(10, FORK / "tools/rendimiento_ac.py", [kn5, "--grupos"], hard=draw_cap is not None)

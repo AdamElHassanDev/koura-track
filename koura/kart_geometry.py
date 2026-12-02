@@ -17,7 +17,7 @@ def project_ring(proj, points):
     return np.column_stack(proj.to_local(array[:, 1], array[:, 0]))
 
 
-def surveyed_geometry(data, proj):
+def surveyed_geometry(data, proj, *, racing_footprint=None):
     if data.get("closed") is not True:
         raise ValueError("Karting Mania centreline must be closed")
     asphalt = data["asphalt"]
@@ -38,8 +38,9 @@ def surveyed_geometry(data, proj):
         "asphalt": ("kart_asphalt", "ROAD"),
         "gravel": ("grava", "GRAVEL"),
     }
-    areas = [outline]
-    surfaces = [(outline, "kart_asphalt", "KART")]
+    racing = outline if racing_footprint is None else racing_footprint
+    areas = [racing]
+    surfaces = [(racing, "kart_asphalt", "KART")]
     for entry in data.get("aprons", []):
         if isinstance(entry, dict):
             coords, surface = entry["ring"], entry["surface"]

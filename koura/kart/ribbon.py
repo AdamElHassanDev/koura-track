@@ -181,7 +181,7 @@ def build_ribbon(data, proj, *, ds=0.5, lanes=8, height=None, smooth=9):
         "vertices": int(len(pos)),
         "faces": int(len(faces)),
     }
-    return pos, uv, faces, {"left": left, "right": right, "centre": c, "s": s}, report
+    return pos, uv, faces, {"left": left, "right": right, "centre": c, "s": s, "footprint": ribbon}, report
 
 
 def asphalt_texture(size=1024, seed=7):
