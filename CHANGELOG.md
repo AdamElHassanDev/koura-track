@@ -4,6 +4,12 @@ Every build that was installed in the game, newest first. "Driven" means the own
 
 Smoothness figures come from `koura/survey.py`: the share of road length where the slope changes by more than 2 % (or 5 %) within 8 m. A race-track-smooth road has none.
 
+## Koura Btouratij Frontage Review · 2026-12-02
+
+- Modelled the municipality's pointed limestone arcade and balustrade and the two projecting balconies of the house by the mosque.
+- Rebuilt the civic fork's limestone and plaster enclosure, restored its photographed Arabic direction sign and added the utility pole and garden trees. Used street footage to texture the uphill garden walls.
+- Six daylight GT3 RS stops passed with four road contacts at each stop in CSP 0.2.11. The median was 283 FPS.
+
 ## Karting Mania North standalone review · South gate lighting · 2026-12-02
 
 - Added a low-output lamp to the south entrance post to show the gate turn after dark. Ten 21:00 GT3 RS checks passed across the venue and surrounding Koura roads.
