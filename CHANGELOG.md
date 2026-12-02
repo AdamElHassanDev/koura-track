@@ -4,6 +4,12 @@ Every build that was installed in the game, newest first. "Driven" means the own
 
 Smoothness figures come from `koura/survey.py`: the share of road length where the slope changes by more than 2 % (or 5 %) within 8 m. A race-track-smooth road has none.
 
+## Koura Btouratij Whole Village · Updated memorial approach · 2026-12-02
+
+- Replaced the painted splitter southwest of the memorial with the photographed brick island and yellow lattice utility pole seen in the 2026 cycle footage.
+- Rebuilt the Al Salam bakery's low corner wing, glazing and sloping awnings. Added the photographed sign after checking the business pin against the aerial footprint.
+- Verified identical geometry for all 148 physical road meshes. Installed after offline checks. An in-game drive is pending.
+
 ## Koura Btouratij Whole Village · Glazed house and village fixes · 2026-12-02
 
 - Rebuilt the uphill stone house with photographed masonry and glazing, a balcony, stairs and the roadside apron. Removed the copy on the wrong plot and restored the footprint it displaced.

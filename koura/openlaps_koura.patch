@@ -787,10 +787,10 @@ index 0000000..f731925
 +    return coverage
 diff --git a/openlaps/koura_building_overrides.py b/openlaps/koura_building_overrides.py
 new file mode 100644
-index 0000000..f4d6ad2
+index 0000000..a296078
 --- /dev/null
 +++ b/openlaps/koura_building_overrides.py
-@@ -0,0 +1,350 @@
+@@ -0,0 +1,356 @@
 +"""Footprint, roof, facade and sign overrides for the baked Koura stages."""
 +
 +import hashlib
@@ -912,6 +912,12 @@ index 0000000..f4d6ad2
 +            raise ValueError("bell_tower must be true or false")
 +        updates["bell_tower"] = entry["bell_tower"]
 +
++    if "height_m" in entry:
++        height = entry["height_m"]
++        if not _number(height) or not 2.6 <= height <= 80:
++            raise ValueError("height_m must be an above-ground height from 2.6 to 80 metres")
++        tags["height"] = str(height)
++
 +    outline = building.get("wall_outline")
 +    if outline is None and ("facades" in entry or "sign" in entry or "gable_edge" in entry):
 +        outline = tuple(orient(building["poly"], 1.0).exterior.coords)
@@ -1031,7 +1037,7 @@ index 0000000..f4d6ad2
 +        if item.get("osm_id") is not None:
 +            by_id.setdefault(item["osm_id"], []).append(k)
 +    removed = set()
-+    editable = set(TAG_FIELDS) | METADATA | {"facades", "sign", "gable_edge", "bell_tower"}
++    editable = set(TAG_FIELDS) | METADATA | {"facades", "sign", "gable_edge", "bell_tower", "height_m"}
 +
 +    def find_point(entry):
 +        point = Point(_local(proj, entry.get("lat"), entry.get("lon")))
@@ -1692,10 +1698,10 @@ index 0000000..6a3d1fb
 +    return {**osm, "ways": list(ways.values())} if counts["applied"] else osm
 diff --git a/openlaps/koura_scenery.py b/openlaps/koura_scenery.py
 new file mode 100644
-index 0000000..009a9ce
+index 0000000..4ca132e
 --- /dev/null
 +++ b/openlaps/koura_scenery.py
-@@ -0,0 +1,681 @@
+@@ -0,0 +1,684 @@
 +"""Build surveyed Koura scenery from geographic coordinates and relative dimensions."""
 +
 +import json
@@ -2099,7 +2105,7 @@ index 0000000..009a9ce
 +                pieces.remove(piece)
 +
 +
-+def _islands(scene, terrain, proj, zone, road_surface, stock, entry):
++def _islands(scene, terrain, proj, zone, directory, road_surface, stock, entry):
 +    x, y = _xy(proj, entry["center"])
 +    center = Point(x, y)
 +    if not zone.covers(center):
@@ -2132,7 +2138,10 @@ index 0000000..009a9ce
 +        platform = footprint.buffer(-width, join_style="mitre")
 +        if platform.is_empty:
 +            raise ValueError("island is narrower than its sloped kerb")
-+        mat = _material(scene, item.get("material", "grass"))
++        if "image" in item:
++            mat = photo_material(scene, resolve_photo(Path(directory), item["image"]), prefix="island_photo_")
++        else:
++            mat = _material(scene, item.get("material", "grass"))
 +        curb = _material(scene, item.get("kerb_material", "guarnicion"))
 +        content = item.get("content", [])
 +        if not isinstance(content, list) or not all(isinstance(name, str) and name for name in content):
@@ -2350,7 +2359,7 @@ index 0000000..009a9ce
 +                elif kind == "junctions":
 +                    if road_surface is None:
 +                        road_surface = _RoadSurface(scene)
-+                    built = _islands(scene, terrain, proj, area, road_surface, stock, entry)
++                    built = _islands(scene, terrain, proj, area, directory, road_surface, stock, entry)
 +                    islands.extend(built)
 +                    pieces = [polygon for polygon, _, _ in built]
 +                else:
@@ -4470,10 +4479,10 @@ index 665c867..dd0bf7a 100644
 +        scene.add("vegetacion", material or f"veg_{kind}_{vi}", P, U, faces, normals=N)
 diff --git a/tests/test_koura_building_overrides.py b/tests/test_koura_building_overrides.py
 new file mode 100644
-index 0000000..a434e24
+index 0000000..171f45c
 --- /dev/null
 +++ b/tests/test_koura_building_overrides.py
-@@ -0,0 +1,62 @@
+@@ -0,0 +1,71 @@
 +import json
 +
 +import numpy as np
@@ -4536,18 +4545,28 @@ index 0000000..a434e24
 +    key = ("edificios", "iglesia", "WALL")
 +    assert len(existing.pieces[key]) == len(revised.pieces[key]) + 1
 +    assert updated[0]["tags"]["building"] == "church"
++
++
++def test_relative_height_takes_priority_over_default_floor_height(tmp_path):
++    original = {"poly": box(0, 0, 8, 14), "tags": {"building": "yes", "building:levels": "3"},
++                "osm_id": "w1", "height": None}
++    path = tmp_path / "buildings.json"
++    path.write_text(json.dumps({"by_osm_id": {"w1": {"height_m": 4.58}}}), encoding="utf-8")
++    updated = apply([original], path, LocalCoordinates(), box(-1, -1, 13, 18), lambda _: None)
++    assert buildings.height_of(updated[0], True) == 4.58
 diff --git a/tests/test_koura_scenery_details.py b/tests/test_koura_scenery_details.py
 new file mode 100644
-index 0000000..ab9056a
+index 0000000..3cbb991
 --- /dev/null
 +++ b/tests/test_koura_scenery_details.py
-@@ -0,0 +1,115 @@
+@@ -0,0 +1,132 @@
 +import json
 +from types import SimpleNamespace
 +
 +import numpy as np
 +import pytest
 +import shapely
++from PIL import Image
 +from shapely.geometry import Polygon, box
 +
 +from openlaps.export_ac import ext_config
@@ -4657,6 +4676,22 @@ index 0000000..ab9056a
 +    a, b = triangles[:, 1] - triangles[:, 0], triangles[:, 2] - triangles[:, 0]
 +    areas = np.abs(a[:, 0]*b[:, 1] - a[:, 1]*b[:, 0]) / 2
 +    np.testing.assert_allclose(areas.sum(), footprint.area)
++
++
++def test_paver_photo_preserves_splitter_collision(tmp_path):
++    Image.new("RGB", (8, 8), "#aa6654").save(tmp_path / "pavers.png")
++    entry = {"id": "test-splitter", "source": "fixture", "state": "textured", "kind": "island_junction",
++             "center": [5, 5], "islands": [{"ring": [[3, 3], [3, 7], [7, 7], [7, 3]],
++                                            "image": "pavers.png", "kerb_material": "#888888"}]}
++    (tmp_path / "junctions.json").write_text(json.dumps([entry]))
++    scene = Scene()
++    messages = []
++    build(scene, LocalCoordinates(), LevelGround(), (0, 0, 10, 10), box(0, 0, 10, 10),
++          tmp_path, log=messages.append)
++    assert not any("rejected" in message for message in messages), messages
++    (pieces,) = [pieces for (group, material, physical), pieces in scene.pieces.items()
++                 if group == "isleta" and material.startswith("island_photo_") and physical == "PAVEMENT"]
++    assert pieces
 diff --git a/tools/defectos.py b/tools/defectos.py
 index c4f359f..e535237 100644
 --- a/tools/defectos.py
