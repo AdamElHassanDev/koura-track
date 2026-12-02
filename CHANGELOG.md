@@ -4,6 +4,12 @@ Every build that was installed in the game, newest first. "Driven" means the own
 
 Smoothness figures come from `koura/survey.py`: the share of road length where the slope changes by more than 2 % (or 5 %) within 8 m. A race-track-smooth road has none.
 
+## Koura Btouratij Whole Village · Mosque climb and Nakhle approach · 2026-12-03
+
+- Rebuilt roadside frontages from the mosque uphill through the ridge. Added the arched and iron driveway gates, photographed blockwork, retaining walls, concrete forecourts and the unfinished gray building opposite the pink complex.
+- Removed 59 m of generated guardrail and the guessed speed sign on the filmed approach. Added the windows and shades on both pink wings and the round balconies and arches on the orange house.
+- Installed after comparing five updated views with the source footage. All 148 road meshes and all 13 installed files passed the file comparisons. In-game verification is pending.
+
 ## Koura Btouratij Whole Village · Updated memorial approach · 2026-12-02
 
 - Replaced the painted splitter southwest of the memorial with the photographed brick island and yellow lattice utility pole seen in the 2026 cycle footage.

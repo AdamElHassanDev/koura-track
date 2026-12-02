@@ -33,7 +33,8 @@ def install(source, root):
         raise ValueError(f"Invalid track ID: {source.name}")
     if not list(source.glob("*.kn5")):
         raise ValueError(f"No KN5 file in {source}")
-    require_game_closed()
+    # Track files can be swapped from the menu. Never replace them during a drive.
+    require_game_closed(include_launchers=False)
     tracks = root / "content" / "tracks"
     dest = tracks / source.name
     if source.resolve() == dest.resolve():
@@ -47,7 +48,7 @@ def install(source, root):
         raise RuntimeError(f"An unfinished install exists beside {dest}")
     try:
         shutil.copytree(source, incoming)
-        require_game_closed()
+        require_game_closed(include_launchers=False)
         if dest.exists():
             dest.rename(previous)
         try:

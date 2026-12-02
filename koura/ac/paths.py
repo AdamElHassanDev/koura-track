@@ -21,9 +21,11 @@ def game_paths():
     return root, docs, prefix
 
 
-def game_pids():
-    """Read exact process names, avoiding matches against command lines of the calling shell."""
-    names = {"acs.exe", "acs_x86.exe", "assetto_corsa.exe", "assettocorsa.exe", "content manager.exe"}
+def game_pids(*, include_launchers=True):
+    """Read exact executable names, optionally counting the launcher menus."""
+    names = {"acs.exe", "acs_x86.exe"}
+    if include_launchers:
+        names.update({"assetto_corsa.exe", "assettocorsa.exe", "content manager.exe"})
     for entry in Path("/proc").iterdir():
         if entry.name.isdigit():
             try:
@@ -39,7 +41,7 @@ def game_pids():
                 continue
 
 
-def require_game_closed():
-    pids = list(game_pids())
+def require_game_closed(*, include_launchers=True):
+    pids = list(game_pids(include_launchers=include_launchers))
     if pids:
         raise RuntimeError(f"Assetto Corsa is running (PID {', '.join(map(str, pids))})")

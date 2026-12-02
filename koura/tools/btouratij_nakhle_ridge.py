@@ -38,7 +38,7 @@ def closest_edge(outline, target, minimum):
                key=lambda i: edges[i].distance(Point(target)))
 
 
-def finish_south_block(output, ring, front):
+def finish_south_block(output, ring, front, *, identifier="nakhle-approach-pink-block-shade-hoods"):
     mesh = FacadeMesh()
     a, b = ring[front], ring[front+1]
     face = mesh.wall(a,b)
@@ -51,7 +51,7 @@ def finish_south_block(output, ring, front):
             face.box(x-1.77,x+1.77,-.03,.51,floor+1.34,floor+1.49,'edge')
             face.box(x-1.78,x+1.78,.42,.52,floor+1.49,floor+1.58,'trim')
     face.box(.08,face.length-.08,-.05,.20,12.43,12.63,'trim')
-    return mesh.save(output,'nakhle-approach-pink-block-shade-hoods',
+    return mesh.save(output,identifier,
                      source(35,'Four rows of glazing with projecting horizontal shades. Window spans estimated from the ride.'))
 
 
