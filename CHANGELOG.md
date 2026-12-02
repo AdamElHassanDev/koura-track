@@ -4,6 +4,12 @@ Every build that was installed in the game, newest first. "Driven" means the own
 
 Smoothness figures come from `koura/survey.py`: the share of road length where the slope changes by more than 2 % (or 5 %) within 8 m. A race-track-smooth road has none.
 
+## Koura Btouratij Whole Village · Glazed house and village fixes · 2026-12-02
+
+- Rebuilt the uphill stone house with photographed masonry and glazing, a balcony, stairs and the roadside apron. Removed the copy on the wrong plot and restored the footprint it displaced.
+- Applied 19 aerial-reviewed roof colours. Removed generated markings through 316 m of filmed bare asphalt and corrected wall caps that formed thin vertical spikes. Suppressed the generated tower at the southern church while retaining the mapped building.
+- The village audit cleared the remaining footprint overlap and all 11 elevated-wall flags. All 148 physical road meshes match. This build was installed after offline checks and still needs an in-game drive.
+
 ## Koura Btouratij Whole Village · Retaining wall and geometry audit · 2026-12-02
 
 - Rebuilt the limestone corner opposite the pale house from tracked points and a texture cut from the street footage.
