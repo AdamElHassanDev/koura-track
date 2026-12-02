@@ -17,6 +17,7 @@ from shapely.ops import substring
 
 from openlaps.koura_scenery import MATERIALS, _RoadSurface, _face_up, _material, _number
 from openlaps.roads import box_mesh, triangulate_polygon, wall_strip
+from openlaps.roadside import register_materials
 
 
 STEEL = "#626870"
@@ -234,14 +235,12 @@ def _barrier(proj, item, surface, terrain):
         base = _ground(height, posts, "fence posts")
         for xy, z in zip(posts, base):
             yield _box("barreras", material, (*xy, z - 0.05), (width, width, lift + 0.05))
-        # Use the surveyed line for rails, even at bends between post centres.
+        # Follow the surveyed line at intermediate bends, as well as at posts.
         xy = np.asarray(segmentize(line, 0.8).coords)
-        rail_grade = _ground(height, xy, "fence rails")
-        for level in (0.25, 0.58, 0.94):
-            bottom = np.column_stack([xy, rail_grade + lift * level])
-            pos, uv, faces = wall_strip(bottom, 0.025, both=False)
-            yield Mesh("barreras", material, np.vstack([pos, pos]), np.vstack([uv, uv]),
-                       np.vstack([faces, faces[:, ::-1] + len(pos)]))
+        bottom = np.column_stack([xy, _ground(height, xy, "fence mesh") - 0.05])
+        pos, uv, faces = wall_strip(bottom, lift + 0.05, u_scale=2.5, v_scale=lift + 0.05, both=False)
+        yield Mesh("barreras", "malla", np.vstack([pos, pos]), np.vstack([uv, uv]),
+                   np.vstack([faces, faces[:, ::-1] + len(pos)]))
         yield _wall_face(line, height, lift, "invisible", "col", "WALL")
         return
 
@@ -368,6 +367,8 @@ def build(scene, proj, terrain, data, *, log=print):
         for item in data["markings"]:
             meshes.extend(_marking(proj, item, asphalt))
 
+    if "malla" not in scene.materials and any(mesh.material == "malla" for mesh in meshes):
+        register_materials(scene)
     for material in {m.material for m in meshes}:
         named = MATERIALS.get(material, material)
         if named not in scene.materials and (not material.startswith("#") or len(material) != 7
