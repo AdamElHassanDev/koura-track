@@ -1,6 +1,6 @@
 # Roadmap
 
-Status of each work package from [`handoff/WORK-PACKAGES.md`](handoff/WORK-PACKAGES.md). The detailed ledger, with evidence for every claim, is [`handoff/PROGRESS.md`](handoff/PROGRESS.md).
+Status of each piece of work on the map.
 
 | | Meaning |
 |---|---|

@@ -188,7 +188,7 @@ def main():
     parser.add_argument("--out", type=Path, default=KOURA / "overrides")
     args = parser.parse_args()
 
-    zone = json.loads((ROOT / "handoff" / "inputs" / "zone.json").read_text(encoding="utf-8"))
+    zone = json.loads((ROOT / "inputs" / "zone.json").read_text(encoding="utf-8"))
     origin = zone["origin"]
     rect = zone["stages"]["S1"]["expected"]["rect_local_m"]
     proj = LocalProjection.marco(origin["lat"], origin["lon"], rect)

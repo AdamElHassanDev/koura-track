@@ -56,7 +56,7 @@ Environment variables read by the patched generator. The defaults are the values
 ## Measuring a build
 
 ```bash
-.venv/bin/python koura/survey.py out/S2/koura_preview.glb --out handoff/evidence/survey.json
+.venv/bin/python koura/survey.py out/S2/koura_preview.glb --out out/survey.json
 .venv/bin/python koura/ride.py   out/S2/koura_preview.glb
 .venv/bin/python koura/grade.py  out/S2/koura_preview.glb loop 15.3 17.4 --plot
 ```

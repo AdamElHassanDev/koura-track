@@ -590,7 +590,7 @@ def main():
     os.environ.setdefault("OPENLAPS_CACHE", str(ROOT / "cache"))
     from openlaps.sources import rasters
 
-    zone = json.loads((ROOT / "handoff" / "inputs" / "zone.json").read_text(encoding="utf-8"))
+    zone = json.loads((ROOT / "inputs" / "zone.json").read_text(encoding="utf-8"))
     origin = zone["origin"]
     stage = zone["stages"][args.stage]
     frame = stage["expected"]["rect_local_m"]

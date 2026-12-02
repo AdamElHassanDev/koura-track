@@ -34,7 +34,7 @@ from stages import stage_zone
 from verify_network import record_network
 from openlaps import roads as _roads
 
-ZONE = json.load(open(os.path.join(ROOT, "handoff", "inputs", "zone.json")))
+ZONE = json.load(open(os.path.join(ROOT, "inputs", "zone.json")))
 def opt(name, default=None):
     return sys.argv[sys.argv.index(name) + 1] if name in sys.argv else default
 STAGE = sys.argv[1] if len(sys.argv) > 1 and not sys.argv[1].startswith("-") else "S1"

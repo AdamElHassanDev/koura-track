@@ -1,6 +1,6 @@
 """Drives every road of the map numerically and reports where the surface is bad.
 
-  python koura/survey.py out/S2/koura_preview.glb [--n 40] [--out handoff/evidence/survey.json]
+  python koura/survey.py out/S2/koura_preview.glb [--n 40] [--out out/survey.json]
 
 Every OSM road in cache/osm_koura.json that has built road under it is walked every 2 m along its centre line.
 For each road: the largest change of slope within 8 m (a kink: felt as a bump or a dip) and within 30 m (a wave),

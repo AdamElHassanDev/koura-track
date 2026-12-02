@@ -49,7 +49,7 @@ def comparison(glb, manifest, output, *, width=580, height=326):
     rows = payload["frames"]
     if not rows:
         raise ValueError("No source frames in the manifest")
-    zone = json.loads((ROOT / "handoff" / "inputs" / "zone.json").read_text(encoding="utf-8"))
+    zone = json.loads((ROOT / "inputs" / "zone.json").read_text(encoding="utf-8"))
     origin = zone["origin"]
     proj = LocalProjection.marco(origin["lat"], origin["lon"], (-100, -100, 100, 100))
     poses = locate(glb, proj, manifest, rows)

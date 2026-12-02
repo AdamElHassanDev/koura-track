@@ -249,7 +249,7 @@ def main():
     from openlaps.sources import msbuildings, osm, rasters
     from stages import stage_zone
 
-    zone = json.loads((ROOT / "handoff" / "inputs" / "zone.json").read_text())
+    zone = json.loads((ROOT / "inputs" / "zone.json").read_text())
     rect = zone["stages"][args.stage]["expected"]["rect_local_m"]
     origin = zone["origin"]
     proj = LocalProjection.marco(origin["lat"], origin["lon"], rect)

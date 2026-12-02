@@ -64,21 +64,17 @@ The built track is not stored in this repository: it is large, changes with ever
 | Path | What |
 |---|---|
 | [`koura/`](koura/) | build driver, kart track trace, measuring tools, generator patch, map-data snapshot |
-| [`handoff/`](handoff/) | the project plan: work packages, quality bar, findings, progress ledger |
 | [`inputs/`](inputs/) | the zone, routes, start points and list of recent places |
-| [`handoff/evidence/`](handoff/evidence/) | measurements and maps that back the claims in the ledger |
 | [`docs/`](docs/) | images for this page |
 | [`CHANGELOG.md`](CHANGELOG.md) | every build installed in the game, with the owner's feedback |
 | [`ROADMAP.md`](ROADMAP.md) | status of each work package |
 
-Start with [`handoff/START_HERE.md`](handoff/START_HERE.md) for the plan and [`handoff/PROGRESS.md`](handoff/PROGRESS.md) for the detailed state.
 
 ## Tracking progress
 
 - **`CHANGELOG.md`** gets an entry for every build that is installed in the game, with what changed, the measured smoothness and what the owner said after driving it.
 - **`ROADMAP.md`** shows each work package as done, partly done or not started.
-- **`handoff/PROGRESS.md`** is the working ledger: one row per piece of work, with the evidence and whether it was driven or only checked from files.
-- **`handoff/evidence/survey.json`** lists every road by its worst slope jump, with coordinates, from the latest build.
+- **`out/survey.json`** lists every road by its worst slope jump, with coordinates, from the latest build.
 
 ## Status
 
