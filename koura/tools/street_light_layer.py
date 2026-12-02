@@ -75,7 +75,7 @@ def footprints(doc, binary):
     for node in doc["nodes"]:
         name = node.get("name", "")
         if "mesh" not in node or not (
-            name.startswith(("edificios_", "1WATER_", "1WALL_barreras_"))
+            name.startswith(("edificios_", "1WATER_", "1WALL_barreras_", "1KART_pista_", "1PITLANE_"))
             or (name.startswith("1") and "_calzada_" in name)
         ):
             continue
@@ -88,7 +88,7 @@ def footprints(doc, binary):
     return shapely.STRtree(np.concatenate(triangles))
 
 
-def install_layer(site, output):
+def install_layer(site, output, kart_survey=None):
     terrain_path = site / "koura_combined.glb"
     survey_path = site / "authoring-set/s1_details.json"
     original_track = site / "assetto_corsa/koura_combined"
@@ -107,6 +107,12 @@ def install_layer(site, output):
     del doc, binary
     placements = plan_street_lights(site / "koura_combined.roads.json", existing, obstacle_tree=obstacles)
     del obstacles
+    if kart_survey is not None:
+        from koura.kart_geometry import read_layout
+
+        _, venue = read_layout(kart_survey, projection)
+        floodlit = venue["poly"].buffer(35.)
+        placements = [lamp for lamp in placements if not shapely.covers(floodlit, shapely.Point(lamp.x, lamp.y))]
     if not placements:
         raise ValueError("No clear roadside lamp sites")
     xy = np.array([(lamp.x, lamp.y) for lamp in placements])
@@ -181,10 +187,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("combined_build", type=Path)
     parser.add_argument("staged_build", type=Path, help="Private copy of combined track folder")
+    parser.add_argument("--kart-survey", type=Path, help="Use the venue's authored floodlights within its grounds")
     args = parser.parse_args()
     if args.combined_build.resolve() == args.staged_build.resolve():
         parser.error("Provide a separate staged directory")
-    print(json.dumps(install_layer(args.combined_build, args.staged_build), indent=2))
+    print(json.dumps(install_layer(args.combined_build, args.staged_build, args.kart_survey), indent=2))
 
 
 if __name__ == "__main__":

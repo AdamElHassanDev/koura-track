@@ -22,10 +22,22 @@ def fit_entrance(edge, entrance, plane, plane_grade, deck):
     if not len(crossings):
         raise ValueError("The Karting Mania service edge misses the paved deck")
     overlap = shapely.line_locate_point(reverse_path, shapely.points(crossings)).max()
-    level_m = max(7.0, float(overlap) + 2.0)
     blend = entrance["blend_m"]
-    if remaining.max() <= blend + level_m:
-        raise ValueError("The Karting Mania entrance blend would affect its upstream junction")
+    level_m = max(7.0, float(overlap) + 2.0)
+    available = float(remaining.max()) - blend
+    if level_m >= available:
+        # A short ramp stays on the deck plane across the full join. Measure
+        # its edges too, since the outside edge can meet the deck first.
+        edge_overlap = float(overlap)
+        for side in (-edge.hw, edge.hw):
+            side_path = LineString((edge.P + side * edge.N)[order])
+            side_hits = shapely.get_coordinates(side_path.intersection(deck))
+            if len(side_hits):
+                edge_overlap = max(edge_overlap, float(shapely.line_locate_point(reverse_path, shapely.points(side_hits)).max()))
+        level_m = edge_overlap + 0.8
+    if level_m >= available:
+        raise ValueError(f"Karting Mania entrance needs {blend + level_m:.1f} m to blend before its upstream junction, "
+                         f"but has {float(remaining.max()):.1f} m")
     position = np.clip((blend + level_m - remaining) / blend, 0.0, 1.0)
     weight = position**3 * (10.0 + position * (-15.0 + 6.0 * position))
     along = remaining[order]
@@ -68,3 +80,15 @@ def trim_entrance(pos, uv, faces, deck):
             output_faces.append(tris + offset)
             offset += len(xy)
     return np.vstack(positions), np.vstack(coordinates), np.vstack(output_faces)
+
+
+def match_deck(piece, plane, deck):
+    """Restore the deck profile at the trim after the road junction is smoothed."""
+    from openlaps.mesh import vertex_normals
+
+    xy = piece.pos[:, :2]
+    distance = shapely.distance(shapely.points(xy), deck)
+    weight = np.clip(1.0 - distance / 2.5, 0.0, 1.0)
+    weight = weight**2 * (3.0 - 2.0 * weight)
+    piece.pos[:, 2] += (plane(xy) - piece.pos[:, 2]) * weight
+    piece.nrm = vertex_normals(piece.pos, piece.faces)

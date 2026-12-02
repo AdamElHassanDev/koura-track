@@ -27,7 +27,7 @@ from shapely.geometry import LinearRing, LineString
 
 
 TRACK_ID = "koura_karting_mania"
-AI_SPACING_M = 5.0
+AI_SPACING_M = 2.0
 AI_LIFT_M = 0.4
 SPAWN_LIFT_M = 0.3
 TIMING_LIFT_M = 0.5
@@ -218,8 +218,9 @@ def _camera_views(proj, data, path, road_height, terrain_height):
 
 
 def _ai_line(path, surface):
-    count = max(3, int(round(path.length / AI_SPACING_M)) + 1)
-    xy, width = path.sample(np.linspace(0.0, path.length, count))
+    intervals = max(3, int(round(path.length / AI_SPACING_M)))
+    count = intervals if path.closed else intervals + 1
+    xy, width = path.sample(np.linspace(0.0, path.length, count, endpoint=not path.closed))
     return _lift(xy, surface, AI_LIFT_M, "AI line"), width
 
 
@@ -309,10 +310,11 @@ def write_layout(scene, out_dir, layout, base_info, *, log=print, material_libra
         "trafico": None,
         "notas": None,
     }
-    root = Path(export_ac.write_track(scene, out_dir, TRACK_ID, info, [], layout.route, log=log,
+    map_lines = [layout.route, layout.pit_lane]
+    root = Path(export_ac.write_track(scene, out_dir, TRACK_ID, info, map_lines, layout.route, log=log,
                                       material_library=material_library))
     (root / "ai" / "fast_lane.ai").write_bytes(
-        export_ac._ai_bytes(layout.fast_lane, layout.fast_lane_half_widths)
+        export_ac._ai_bytes(layout.fast_lane, layout.fast_lane_half_widths, closed=True)
     )
     (root / "ai" / "pit_lane.ai").write_bytes(
         export_ac._ai_bytes(layout.pit_lane, layout.pit_lane_half_widths)

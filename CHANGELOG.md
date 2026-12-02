@@ -4,6 +4,49 @@ Every build that was installed in the game, newest first. "Driven" means the own
 
 Smoothness figures come from `koura/survey.py`: the share of road length where the slope changes by more than 2 % (or 5 %) within 8 m. A race-track-smooth road has none.
 
+## Karting Mania North standalone review · South gate lighting · 2026-12-02
+
+- Added a low-output lamp to the south entrance post to show the gate turn after dark. Ten 21:00 GT3 RS checks passed across the venue and surrounding Koura roads.
+
+## Karting Mania North standalone review · Koura surroundings · 2026-12-02
+
+- Reused the nearby Koura terrain, roads, buildings and roadside lighting around the standalone circuit. The selection extends about 1.35 km from the venue, with the original race grid, pits and timing markers.
+- Fourteen noon stops and ten 21:00 stops passed in the GT3 RS, including three surrounding roads, the south approach, the pit apron and the lower kerb.
+
+## Koura combined preview · Karting Mania rebuild · 2026-12-02
+
+- Integrated Karting Mania's revised pavement, south gate, pits, restaurant terrace, watch tower, kerbs and floodlights into Koura free roam. Refreshed the streetlight placements and carried forward the three shoulder pilots after checking their road heights.
+- The GT3 RS passed all 11 noon and seven 21:00 stops. Both builds recorded two wheels on the lower kerb and two on racing asphalt. The measured road smoothness by class and 417 m loop climb matched Build 9.
+
+## Karting Mania North standalone review · Hairpin edge and asphalt · 2026-12-02
+
+- Smoothed the lower hairpin edge against the aerial and reduced coarse variation in the asphalt texture. The closed AI spline uses approximately 2 m spacing with a distinct last point. The circuit is still approximately 811 m.
+- The GT3 RS passed all 16 noon stops, including two wheels on the lower kerb and two on racing asphalt. The exported pavement had no gaps or ground intrusion at 12,976 edge samples.
+- Assetto Corsa recorded two valid Abarth AI laps in 60.125 s and 59.303 s.
+
+## Karting Mania North standalone review · Night lighting · 2026-12-02
+
+- Tuned the floodlights after the first night review. The GT3 RS passed all 10 stops at 21:00. The checker, lower hairpin kerb, pits, restaurant terrace and watch tower were visible in the captured views.
+
+## Karting Mania North standalone review · Kerbs and watch tower · 2026-12-02
+
+- Retraced the lower southern hairpin edge and added its red and white kerb. Modelled the red open watch tower and five floodlight masts from venue photos and aerial references. Heights, several mast positions and the watch tower's precise position are estimates.
+- All 15 noon stops passed in the GT3 RS. The first 21:00 visual check called for lower floodlight output.
+
+## Karting Mania North standalone review · Restaurant and apron · 2026-12-02
+
+- Recreated the restaurant's flat main roof and track-facing terrace, lowered the gate-side outbuildings and darkened the track and pit asphalt. Added posts at the south gate opening. Twelve noon GT3 RS stops passed.
+
+## Karting Mania North standalone review · South entrance · 2026-12-02
+
+- Routed car access along the south perimeter lane into the southwest turn. The kart pit apron retains its own connection to the checker straight. Fixed the circuit minimap crop and included the kart pavement in the grass effect mask.
+- The GT3 RS passed all 11 noon stops in CSP 0.2.11. The south approach read `ROAD`, the gate read `ROAD` and `KART`, and the car settled with four `KART` contacts inside the gate. The pit apron read `PITLANE` on all four wheels.
+
+## Karting Mania North standalone review · 2026-12-02
+
+- Installed a separate Karting Mania North review with the 811 m racing surface, checker and timing sectors, three grid and pit positions, kart pit apron, kerbs, barriers, terrace paving and clubhouse roof corrections.
+- In CSP 0.2.11 the Porsche 911 GT3 RS had four `KART` contacts at all 41 circuit stops. A noon pass confirmed six circuit stops, two approach stops and the pit apron. Lap timing and cut enforcement still need a driven check.
+
 ## Koura combined preview · Flush shoulder pilot · 2026-11-24
 
 - Three stretches in Btouratij and on the Dabbousi road have gently graded shoulders meeting the existing asphalt within about 1–2 cm. The combined map retains its network lighting.

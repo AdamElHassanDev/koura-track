@@ -34,8 +34,8 @@ def surveyed_geometry(data, proj, *, racing_footprint=None):
     if not line.is_simple or not outline.covers(line):
         raise ValueError("Karting Mania centreline must stay inside the asphalt")
     materials = {
-        "pit": ("kart_asphalt", "PITLANE"),
-        "asphalt": ("kart_asphalt", "ROAD"),
+        "pit": ("venue_asphalt", "PITLANE"),
+        "asphalt": ("venue_asphalt", "ROAD"),
         "gravel": ("grava", "GRAVEL"),
     }
     racing = outline if racing_footprint is None else racing_footprint
@@ -70,7 +70,8 @@ def surveyed_geometry(data, proj, *, racing_footprint=None):
         blend = float(entrance["blend_m"])
         if not np.isfinite(blend) or blend <= 0 or not LineString(points).is_simple:
             raise ValueError("Karting Mania entrance needs a simple path and a positive blend length")
-        result["entrance"] = {"destination": points[-1], "blend_m": blend}
+        result["entrance"] = {"destination": points[-1], "blend_m": blend,
+                              "starts_at_public_road": entrance.get("starts_at_public_road", False)}
     return result
 
 

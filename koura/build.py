@@ -105,17 +105,14 @@ def fetch_osm():
 def px2ll(p):
     return {"lon": 35.851135 + p[0] * 0.0000026823, "lat": 34.328694 - p[1] * 0.0000022148}
 
-def inject_kart(data, entrance=()):
-    """Rough Karting Mania from hand-placed points on evidence/karting_mania_aerial.png (replaced by WP11)."""
+def inject_kart(data, entrance):
+    """Join the Karting Mania service road to the nearest public-road segment."""
     els = data["elements"]; nid = [-1000]; ids = {}
     def node(p):
         if p not in ids:
             nid[0] -= 1; ids[p] = nid[0]
         return ids[p]
-    def way(wid, pts, width, name):
-        return {"type": "way", "id": wid, "tags": {"highway": "service", "width": str(width), "surface": "asphalt", "name": name, "lanes": "1"},
-                "nodes": [node(p) for p in pts], "geometry": [px2ll(p) for p in pts]}
-    e0 = px2ll(kart_pts.ENTR2[0]); best = None; c = math.cos(math.radians(34.33))
+    e0 = entrance[0]; best = None; c = math.cos(math.radians(e0["lat"]))
     for el in els:
         if el["type"] != "way" or "geometry" not in el or el.get("tags", {}).get("highway") not in ("unclassified", "residential", "tertiary", "secondary", "service", "track"):
             continue
@@ -133,11 +130,11 @@ def inject_kart(data, entrance=()):
     jid = node(("join",))
     el["geometry"].insert(k + 1, jn); el["nodes"].insert(k + 1, jid)
     log(f"  kart entrance joined to way {el['id']} at {d:.1f} m")
-    wE = way(-4, kart_pts.ENTR2, 5, "Karting Mania entrance"); wE["nodes"][0] = jid; wE["geometry"][0] = jn
-    for index, (lat, lon) in enumerate(entrance):
-        wE["nodes"].append(node(("entrance", index)))
-        wE["geometry"].append({"lat": lat, "lon": lon})
-    els += [wE]
+    els.append({"type": "way", "id": -4,
+                "tags": {"highway": "service", "width": "5", "surface": "asphalt",
+                         "name": "Karting Mania entrance", "lanes": "1"},
+                "nodes": [jid] + [node(("entrance", index)) for index in range(1, len(entrance))],
+                "geometry": [jn, *entrance[1:]]})
     return data
 
 
@@ -339,12 +336,13 @@ if fine_boxes:
     margin = args.tesela * math.sqrt(2)
     fine_area = unary_union([box(*bounds) for bounds in fine_boxes]).buffer(margin).intersection(zona.buffer(margin))
     prefetch_imagery(fine_area, raster=fine_ortho, padding=0)
-entrance_path = kart_data.get("entrance_link", {}).get("path", ()) if kart_data and zona.covers(kart["poly"].centroid) else ()
-if entrance_path:
+entrance_link = kart_data.get("entrance_link", {}) if kart_data and zona.covers(kart["poly"].centroid) else {}
+entrance_path = [] if entrance_link.get("starts_at_public_road") else list(map(px2ll, kart_pts.ENTR2))
+if entrance_link:
+    entrance_path.extend({"lat": lat, "lon": lon} for lat, lon in entrance_link["path"])
     allowed = ZONE["fine_boxes"]["karting_mania"]
-    points = [[p["lat"], p["lon"]] for p in map(px2ll, kart_pts.ENTR2)] + entrance_path
-    if any(not (allowed["south"] < lat < allowed["north"] and allowed["west"] < lon < allowed["east"])
-           for lat, lon in points):
+    if any(not (allowed["south"] < point["lat"] < allowed["north"]
+                and allowed["west"] < point["lon"] < allowed["east"]) for point in entrance_path):
         raise ValueError("Karting Mania entrance profile must stay inside the site")
 raw = connect_crossings(inject_kart(fetch_osm(), entrance_path))
 from openlaps import config as _C

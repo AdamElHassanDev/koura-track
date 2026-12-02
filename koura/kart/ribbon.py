@@ -184,8 +184,8 @@ def build_ribbon(data, proj, *, ds=0.5, lanes=8, height=None, smooth=9):
     return pos, uv, faces, {"left": left, "right": right, "centre": c, "s": s, "footprint": ribbon}, report
 
 
-def asphalt_texture(size=1024, seed=7):
-    """Four-metre asphalt tile with faded grey colour and fine aggregate."""
+def asphalt_texture(size=1024, seed=7, tone=63):
+    """Four-metre asphalt tile with a charcoal base and fine aggregate."""
     from PIL import Image, ImageFilter
 
     rng = np.random.default_rng(seed)
@@ -194,14 +194,20 @@ def asphalt_texture(size=1024, seed=7):
                       .filter(ImageFilter.GaussianBlur(0.6)), float) - 128
     blotch = np.asarray(Image.fromarray(((rng.normal(0, 1, (size // 32, size // 32)) * 40) + 128)
                                         .clip(0, 255).astype(np.uint8)).resize((size, size), Image.BICUBIC), float) - 128
-    grey = 108 + fine * 0.4 + blotch * 0.13
+    grey = tone + fine * 0.31 + blotch * 0.047
     rgb = np.stack([grey * 1.012, grey, grey * 0.986], axis=-1).clip(0, 255).astype(np.uint8)
     return Image.fromarray(rgb)
 
 
 def add_to_scene(scene, pos, uv, faces, *, group="kart_track", physics="KART"):
-    scene.images["kart_asphalt_v2.png"] = asphalt_texture()
-    scene.material("kart_asphalt_v2", "kart_asphalt_v2.png", specular=0.08)
+    from openlaps.textures import png
+
+    key = "kart_asphalt_v2.png"
+    if "kart_asphalt_v2" not in scene.materials:
+        image = asphalt_texture()
+        scene.images[key] = image
+        scene.textures[key] = png(image)
+        scene.material("kart_asphalt_v2", key, ambient=0.44, diffuse=0.52, specular=0.05)
     scene.add(group, "kart_asphalt_v2", pos, uv, faces, phys=physics)
 
 

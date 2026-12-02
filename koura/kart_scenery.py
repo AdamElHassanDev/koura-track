@@ -197,6 +197,37 @@ def _box(group, material, center, size, yaw=0, physics=None):
     return Mesh(group, material, pos, uv, faces, physics)
 
 
+def _member(start, end, width, material):
+    axis = end - start
+    length = np.linalg.norm(axis)
+    axis /= length
+    side = np.cross(np.eye(3)[np.argmin(np.abs(axis))], axis)
+    side /= np.linalg.norm(side)
+    basis = np.stack([side, np.cross(axis, side), axis])
+    mesh = _box("mobiliario", material, (0, 0, 0), (width, width, length))
+    mesh.pos = mesh.pos @ basis + start
+    return mesh
+
+
+def _lattice(origin, height):
+    corners = np.array([[-1, -1], [1, -1], [1, 1], [-1, 1]])
+    height_steps = np.linspace(.14, height - .20, 8)
+    half_widths = np.linspace(.32, .16, len(height_steps))
+    frames = np.array([np.column_stack([corners * width, np.full(4, level)]) + origin
+                       for width, level in zip(half_widths, height_steps)])
+    rust = "#7c4641"
+    for bottom, top in zip(frames[0], frames[-1]):
+        yield _member(bottom, top, .055, rust)
+    for i, (bottom, top) in enumerate(zip(frames[:-1], frames[1:])):
+        for corner in range(4):
+            following = (corner + 1) % 4
+            yield _member(top[corner], top[following], .03, rust)
+            a, b = (corner, following) if i % 2 == 0 else (following, corner)
+            yield _member(bottom[a], top[b], .034, rust)
+    yield _box("mobiliario", "#aaa299", origin, (.84, .84, .14), physics="WALL")
+    yield _box("col", "invisible", origin, (.52, .52, height), physics="WALL")
+
+
 def _painted_top(polygon, height, lift, material, group="rayas", physics=None):
     xy, faces = triangulate_polygon(polygon, 0.65)
     z = _ground(height, xy, group) + lift
@@ -278,23 +309,53 @@ def _pole(proj, entry, surface, terrain):
     item = {"position": entry} if isinstance(entry, list) else entry
     if not isinstance(item, dict):
         raise ValueError("Floodlight pole requires a surveyed position")
+    style = item.get("style", "standard")
+    if style not in ("standard", "lattice"):
+        raise ValueError("Floodlight pole style must be standard or lattice")
     x, y = _points(proj, [item.get("position")], 1, "floodlight pole")[0]
     xy = np.array([[x, y]])
     height = _number(item.get("height_m", 8), 2, 24, "floodlight height")
     reach = _number(item.get("range_m", 40), 10, 120, "floodlight range")
-    strength = _number(item.get("intensity", 9), 0.1, 30, "floodlight intensity")
+    strength = _number(item.get("intensity", 9), 0.001, 30, "floodlight intensity")
     colour = item.get("light_rgb", [242, 234, 220])
     if not isinstance(colour, list) or len(colour) != 3:
         raise ValueError("Floodlight RGB requires three channel values")
     rgb = tuple(_number(c, 0, 255, "floodlight RGB") for c in colour)
     road = surface.sampler(Polygon([(x - 1, y - 1), (x - 1, y + 1), (x + 1, y + 1), (x + 1, y - 1)]), terrain)
     z = _ground(road, xy, "floodlight pole")[0]
+    origin = np.array([x, y, z])
+    if "aim" in item:
+        targets = _points(proj, item["aim"], 1, "floodlight target")
+        if len(targets) > 6:
+            raise ValueError("Use at most six fixtures on a floodlight pole")
+        centre = origin + [0, 0, height]
+        targets = np.column_stack([targets, terrain.height(*targets.T)])
+        directions = targets - centre
+        directions /= np.linalg.norm(directions, axis=1, keepdims=True)
+        levers = directions[:, :2]
+        yaw = np.arctan2(levers[:, 1], levers[:, 0])
+        # Each near-horizontal fixture is attached to a short arm. The CSP
+        # light is aimed independently at the authored ground position.
+        meshes = list(_lattice(origin, height)) if style == "lattice" else [
+            _box("mobiliario", STEEL, origin, (.17, .17, height), physics="WALL")]
+        lights = []
+        sides = np.column_stack([-np.sin(yaw), np.cos(yaw), np.zeros(len(yaw))])
+        for i, (direction, heading, side) in enumerate(zip(directions, yaw, sides)):
+            centre_of_fixture = (centre + [.0, .0, -.13] + .52 * np.array([np.cos(heading), np.sin(heading), 0.])
+                                 + (.20 if i % 2 else -.20) * side)
+            meshes.append(_member(centre - [0, 0, .08], centre_of_fixture, .07, STEEL))
+            meshes.append(_box("mobiliario", STEEL, centre_of_fixture, (.29, .42, .17), heading))
+            meshes.append(_box("mobiliario", "kart_floodlight", centre_of_fixture - [0, 0, .015],
+                               (.26, .38, .025), heading))
+            emitter = centre_of_fixture + .15 * direction
+            lights.append((tuple(emitter), tuple(direction), rgb, strength, reach))
+        return meshes, lights
     meshes = [
         _box("mobiliario", STEEL, (x, y, z - 0.08), (0.18, 0.18, height + 0.08), physics="WALL"),
         _box("mobiliario", STEEL, (x, y, z + height - 0.14), (0.85, 0.24, 0.14)),
         _box("mobiliario", "lampara", (x, y, z + height - 0.17), (0.67, 0.20, 0.04)),
     ]
-    return meshes, ((x, y, z + height - 0.18), (0, 0, -1), rgb, strength, reach)
+    return meshes, [((x, y, z + height - 0.18), (0, 0, -1), rgb, strength, reach)]
 
 
 def _marking(proj, item, surface):
@@ -359,9 +420,9 @@ def build(scene, proj, terrain, data, *, log=print):
     for item in data.get("barriers", []):
         meshes.extend(_barrier(proj, item, surface, terrain))
     for item in data.get("poles", []):
-        pieces, light = _pole(proj, item, surface, terrain)
+        pieces, emitters = _pole(proj, item, surface, terrain)
         meshes.extend(pieces)
-        lights.append(light)
+        lights.extend(emitters)
     if counts["markings"]:
         asphalt = _RoadSurface(scene, {"ROAD", "KART", "PITLANE"})
         for item in data["markings"]:
@@ -369,6 +430,8 @@ def build(scene, proj, terrain, data, *, log=print):
 
     if "malla" not in scene.materials and any(mesh.material == "malla" for mesh in meshes):
         register_materials(scene)
+    if any(mesh.material == "kart_floodlight" for mesh in meshes):
+        scene.material("kart_floodlight", scene.materials["lampara"]["texture"], ambient=.42, diffuse=.50, specular=.07)
     for material in {m.material for m in meshes}:
         named = MATERIALS.get(material, material)
         if named not in scene.materials and (not material.startswith("#") or len(material) != 7
