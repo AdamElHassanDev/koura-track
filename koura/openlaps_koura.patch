@@ -1678,10 +1678,10 @@ index 0000000..6a3d1fb
 +    return {**osm, "ways": list(ways.values())} if counts["applied"] else osm
 diff --git a/openlaps/koura_scenery.py b/openlaps/koura_scenery.py
 new file mode 100644
-index 0000000..72f1f42
+index 0000000..095160a
 --- /dev/null
 +++ b/openlaps/koura_scenery.py
-@@ -0,0 +1,637 @@
+@@ -0,0 +1,668 @@
 +"""Build surveyed Koura scenery from geographic coordinates and relative dimensions."""
 +
 +import json
@@ -1856,6 +1856,37 @@ index 0000000..72f1f42
 +        log(f"  overrides unmarked sections: {len(areas)} in scope")
 +        return shapely.union_all(areas)
 +    return None
++
++
++def clear_terrain_intrusions(terrain, directory, proj, zone, *, log=print):
++    """Lower a surveyed ground patch only. The finished road mesh is already built."""
++    path = Path(directory) / "s1_details.json"
++    if not path.is_file():
++        return
++    try:
++        entries = _load(path, "terrain_clearances")
++    except (OSError, ValueError) as error:
++        log(f"  overrides terrain clearance: invalid file: {error}")
++        return
++    seen = set()
++    for number, entry in enumerate(entries, 1):
++        try:
++            _entry(entry, seen)
++            if entry["state"] == "todo":
++                continue
++            x, y = _xy(proj, [entry["lat"], entry["lon"]])
++            if not zone.covers(Point(x, y)):
++                continue
++            radius = _number(entry["radius_m"], 1, 6, "radius_m")
++            depth = _number(entry["lower_by_m"], .01, .35, "lower_by_m")
++            i = (terrain.gx >= x - radius) & (terrain.gx <= x + radius)
++            j = (terrain.gy >= y - radius) & (terrain.gy <= y + radius)
++            distance = np.hypot(terrain.gx[i][None, :] - x, terrain.gy[j][:, None] - y)
++            weight = np.clip(1 - (distance / radius) ** 2, 0, 1) ** 2
++            terrain.Z[np.ix_(j, i)] -= depth * weight
++            log(f"  overrides terrain clearance: applied {entry['id']}")
++        except (KeyError, TypeError, ValueError) as error:
++            log(f"  overrides terrain clearance: rejected {number}: {error}")
 +
 +
 +def surveyed_trees(scene, terrain, directory, proj, rect, zone, built_ground, *, log=print):
@@ -2481,7 +2512,7 @@ index 255e809..f264cdd 100644
          # el juego mide la distancia al centro de la malla: una malla más grande que la celda base se apaga más
          # lejos, para que nada de lo que lleva dentro desaparezca antes que con celdas pequeñas
 diff --git a/openlaps/pipeline.py b/openlaps/pipeline.py
-index bd1fc54..c949ccf 100644
+index bd1fc54..1a10945 100644
 --- a/openlaps/pipeline.py
 +++ b/openlaps/pipeline.py
 @@ -5,6 +5,7 @@ import math
@@ -2612,7 +2643,17 @@ index bd1fc54..c949ccf 100644
  
      # ------------------------------------------------------------ terreno
      log("5/7 Terreno: tallado y textura…")
-@@ -338,7 +389,7 @@ def run(args, log=print, proj=None, scene=None, osm_data=None, pedazo=None, cat_
+@@ -325,6 +376,9 @@ def run(args, log=print, proj=None, scene=None, osm_data=None, pedazo=None, cat_
+     terr.carve(rd["carve"], rd["tunnel"])
+     terr.bajo_calles(rd["carve"], unary_union([p for p, e in rd["road_polys"] if not (e.bridge or e.tunnel)])
+                      if rd["road_polys"] else None)
++    if overrides is not None:
++        koura_scenery.clear_terrain_intrusions(terr, overrides, proj,
++                                               zona if zona is not None else sbox(*rect), log=log)
+     terr.cubrir_tuneles(rd.get("tunnel_poly"), rd.get("tunnel_bocas", []), rd["tunnel"], scene)
+     sin_puente = [p for p, e in rd["road_polys"] if not e.bridge]
+     agua = AG.Agua(cob, terr, unary_union(sin_puente) if sin_puente else None, log=log, vados=vados)
+@@ -338,7 +392,7 @@ def run(args, log=print, proj=None, scene=None, osm_data=None, pedazo=None, cat_
              paths.append((np.column_stack([x, y]), 1.3))
      paths += [(c, w) for c, w in cob.secos]     # cauces secos (ramblas, arroyos intermitentes)
      painter = T.GroundPainter(lc, proj, args.temporada, rd["road_polys"], paths, areas, blds_poly, water_poly, s2=s2,
@@ -2621,7 +2662,7 @@ index bd1fc54..c949ccf 100644
      if not getattr(args, "sin_cunetas", False):
          terr.cunetas(net, rd["ground_union"] if rd.get("sidewalks_core") is None or rd["ground_union"] is None
                       else unary_union([rd["ground_union"], rd["sidewalks_core"]]),
-@@ -346,15 +397,33 @@ def run(args, log=print, proj=None, scene=None, osm_data=None, pedazo=None, cat_
+@@ -346,15 +400,33 @@ def run(args, log=print, proj=None, scene=None, osm_data=None, pedazo=None, cat_
      if pedazo is not None:
          terr.solo = pedazo
      terr.zona = zona
@@ -2657,7 +2698,7 @@ index bd1fc54..c949ccf 100644
      ns = RS.power_lines(scene, osm, proj, terr, rect)
      fm = RS.fences(scene, osm, proj, terr, rect, rd["road_union"])
      if ns or fm:
-@@ -363,6 +432,22 @@ def run(args, log=print, proj=None, scene=None, osm_data=None, pedazo=None, cat_
+@@ -363,6 +435,22 @@ def run(args, log=print, proj=None, scene=None, osm_data=None, pedazo=None, cat_
      # ------------------------------------------------------------ edificios y vegetación
      log("6/7 Edificios y vegetación…")
      B.build(scene, blds, terr, log=log)
@@ -2680,7 +2721,7 @@ index bd1fc54..c949ccf 100644
      ne, nw = X.edges_and_wear(net, scene, terr, rd["road_union"])
      nl = X.street_lamps(net, scene)
      sg = X.signs(net, scene)
-@@ -371,10 +456,21 @@ def run(args, log=print, proj=None, scene=None, osm_data=None, pedazo=None, cat_
+@@ -371,10 +459,21 @@ def run(args, log=print, proj=None, scene=None, osm_data=None, pedazo=None, cat_
      log(f"  detalles: orillas en {ne} tramos, desgaste en {nw}, {nl} arbotantes, señales: "
          + ", ".join(f"{k} {v}" for k, v in sg.items()))
      excl = [rd["road_union"].buffer(2.0)] if rd["road_union"] is not None else []
@@ -2702,7 +2743,7 @@ index bd1fc54..c949ccf 100644
      if water_poly is not None:
          excl.append(water_poly)
      if rd.get("tunnel_poly") is not None:      # ni árboles sobre la tapa del túnel ni en sus bocas
-@@ -390,6 +486,8 @@ def run(args, log=print, proj=None, scene=None, osm_data=None, pedazo=None, cat_
+@@ -390,6 +489,8 @@ def run(args, log=print, proj=None, scene=None, osm_data=None, pedazo=None, cat_
          x, y = proj.to_local([n["lon"] for n in trees], [n["lat"] for n in trees])
          osm_trees = np.column_stack([x, y])
          inside = (x > proj.xmin) & (x < proj.xmax) & (y > proj.ymin) & (y < proj.ymax)
@@ -2711,7 +2752,7 @@ index bd1fc54..c949ccf 100644
          osm_trees = osm_trees[inside]
      trunks = V.build(scene, terr, lc, proj, exclude, osm_trees, density=args.vegetacion,
                       road_pts=rd["carve"][:, :2] if len(rd["carve"]) else None, chm=chm, log=log)
-@@ -399,7 +497,8 @@ def run(args, log=print, proj=None, scene=None, osm_data=None, pedazo=None, cat_
+@@ -399,7 +500,8 @@ def run(args, log=print, proj=None, scene=None, osm_data=None, pedazo=None, cat_
          try:
              dem_far = f_far_dem.result()
              s2_far = f_far_s2.result() if f_far_s2 else None
@@ -2721,7 +2762,7 @@ index bd1fc54..c949ccf 100644
              log(f"  horizonte: {nf:,} triángulos hasta 5 km")
          except Exception as e:  # noqa: BLE001
              log(f"  aviso: sin horizonte ({e})")
-@@ -420,6 +519,11 @@ def run(args, log=print, proj=None, scene=None, osm_data=None, pedazo=None, cat_
+@@ -420,6 +522,11 @@ def run(args, log=print, proj=None, scene=None, osm_data=None, pedazo=None, cat_
      log("7/7 Exportando…")
      os.makedirs(args.salida, exist_ok=True)
      name = args.nombre
@@ -2733,7 +2774,7 @@ index bd1fc54..c949ccf 100644
      mallas = scene.meshes()          # las mismas para el resumen y el .glb (armarlas cuesta ~1 s)
      st = scene.stats(mallas)
      log(f"  escena: {st['mallas']} mallas, {st['vertices']:,} vértices, {st['triangulos']:,} triángulos, "
-@@ -438,8 +542,7 @@ def run(args, log=print, proj=None, scene=None, osm_data=None, pedazo=None, cat_
+@@ -438,8 +545,7 @@ def run(args, log=print, proj=None, scene=None, osm_data=None, pedazo=None, cat_
      log(f"  {glb} ({size / 1e6:.1f} MB)")
      if args.ac:
          # el muro invisible de borde queda en el .glb, pero en AC estorbaría si el usuario activa el modo en vivo
@@ -2743,7 +2784,7 @@ index bd1fc54..c949ccf 100644
          thumb = prev.copy()
          thumb.thumbnail((512, 512))
          bio = io.BytesIO()
-@@ -452,7 +555,7 @@ def run(args, log=print, proj=None, scene=None, osm_data=None, pedazo=None, cat_
+@@ -452,7 +558,7 @@ def run(args, log=print, proj=None, scene=None, osm_data=None, pedazo=None, cat_
                      s2_years=f" ({', '.join(sorted(rasters.S2_YEARS))})" if rasters.S2_YEARS else "") + "".join("- " + a + chr(10) for a in R.attribution),
                  "description": f"Generada con openlaps a partir de datos abiertos. {area_km2:.2f} km².",
                  "tags": [t for t in (R.code, R.sub, "openlaps", args.modo) if t], "length": length or rd["stats"]["km"] * 1000, "run": info_run,
@@ -2752,7 +2793,7 @@ index bd1fc54..c949ccf 100644
                  "ai_hw": route_hw, "width": int(round(float(np.median(route_hw)) * 2)) if route_hw is not None else "",
                  "closed": args.modo == "circuito", "notas": notas_ruta,
                  "rect": [float(proj.xmin), float(proj.ymin), float(proj.xmax), float(proj.ymax)],
-@@ -463,11 +566,21 @@ def run(args, log=print, proj=None, scene=None, osm_data=None, pedazo=None, cat_
+@@ -463,11 +569,21 @@ def run(args, log=print, proj=None, scene=None, osm_data=None, pedazo=None, cat_
                               "dem": getattr(args, "dem", None),
                               "tuneles": getattr(args, "tuneles", "principales")}}
          info["trafico"] = datos_trafico
@@ -2775,7 +2816,7 @@ index bd1fc54..c949ccf 100644
      pool.shutdown(wait=False, cancel_futures=True)
      log(f"Listo en {time.time() - t0:.0f} s")
      return glb
-@@ -598,7 +711,7 @@ def poligonos_plaza(osm, proj):
+@@ -598,7 +714,7 @@ def poligonos_plaza(osm, proj):
      return polis
  
  
@@ -2784,7 +2825,7 @@ index bd1fc54..c949ccf 100644
      """Plazas y áreas peatonales: una losa pavimentada que sigue el relieve. Sin esto quedaban como terreno con la
      ortofoto, que de cerca parece un campo de tierra.
  
-@@ -612,15 +725,21 @@ def plazas_peatonales(scene, polis, terr, road_polys, blds_poly, log=print, paso
+@@ -612,15 +728,21 @@ def plazas_peatonales(scene, polis, terr, road_polys, blds_poly, log=print, paso
          return
      quitar = unary_union([p for p, e in road_polys if not (e.bridge or e.tunnel)]
                           + ([blds_poly.buffer(0.2)] if blds_poly is not None else []))
@@ -2809,7 +2850,7 @@ index bd1fc54..c949ccf 100644
  
      # el relieve no casa con la calle o la banqueta que toca la plaza (su perfil va suavizado): quedaba un escalón
      # de hasta 28 cm en el borde. Corrección = (altura de lo que toca - relieve) en el borde, que se desvanece hacia
-@@ -634,7 +753,7 @@ def plazas_peatonales(scene, polis, terr, road_polys, blds_poly, log=print, paso
+@@ -634,7 +756,7 @@ def plazas_peatonales(scene, polis, terr, road_polys, blds_poly, log=print, paso
          ref = ref[shapely.contains_xy(contorno, ref[:, 0], ref[:, 1])]
          if len(ref):
              from scipy.spatial import cKDTree
@@ -2818,7 +2859,7 @@ index bd1fc54..c949ccf 100644
              ok = np.abs(delta) < 1.5                      # un puente o un túnel cerca no cuenta
              ref, delta = ref[ok], delta[ok]
              if len(ref):
-@@ -651,11 +770,11 @@ def plazas_peatonales(scene, polis, terr, road_polys, blds_poly, log=print, paso
+@@ -651,11 +773,11 @@ def plazas_peatonales(scene, polis, terr, road_polys, blds_poly, log=print, paso
                      return np.maximum(c, pegado)
  
      def altura_plaza(x, y):
@@ -2832,7 +2873,7 @@ index bd1fc54..c949ccf 100644
  
      n_tri, area = 0, 0.0
      for pg, mat in polis:
-@@ -807,6 +926,42 @@ def _place_stage(scene, net, route, route_hw, legs, closed, log=print):
+@@ -807,6 +929,42 @@ def _place_stage(scene, net, route, route_hw, legs, closed, log=print):
      log(f"  salida, meta y {closed_n} calles laterales cerradas con vallas")
  
  
@@ -4457,17 +4498,18 @@ index 0000000..e7a88f5
 +    np.testing.assert_allclose(sign.uv[:, 1], [0.05, 0.05, 1, 1])
 diff --git a/tests/test_koura_scenery_details.py b/tests/test_koura_scenery_details.py
 new file mode 100644
-index 0000000..fa328b7
+index 0000000..fc308fe
 --- /dev/null
 +++ b/tests/test_koura_scenery_details.py
-@@ -0,0 +1,86 @@
+@@ -0,0 +1,100 @@
 +import json
++from types import SimpleNamespace
 +
 +import numpy as np
 +from shapely.geometry import box
 +
 +from openlaps.export_ac import ext_config
-+from openlaps.koura_scenery import build, paved_surfaces
++from openlaps.koura_scenery import build, clear_terrain_intrusions, paved_surfaces
 +from openlaps.mesh import Scene
 +from openlaps.pipeline import plazas_peatonales
 +from openlaps.roads import Edge, _marking_ranges
@@ -4547,6 +4589,19 @@ index 0000000..fa328b7
 +    edge.Z = np.array([180, 181, 181])
 +    assert _marking_ranges(edge, [(2, 7), (8, 18)], box(5, -2, 12, 2)) == [(2, 5), (12, 18)]
 +    np.testing.assert_array_equal(edge.Z, [180, 181, 181])
++
++
++def test_terrain_clearance_tapers_and_skips_points_outside_the_zone(tmp_path):
++    patch = {"id": "centre", "source": "fixture", "state": "shape", "lat": 0, "lon": 0,
++             "radius_m": 3, "lower_by_m": .2}
++    outside = patch | {"id": "outside", "lon": 7}
++    (tmp_path / "s1_details.json").write_text(json.dumps({"terrain_clearances": [patch, outside]}))
++    axis = np.arange(-8, 9, dtype=float)
++    terrain = SimpleNamespace(gx=axis, gy=axis, Z=np.full((len(axis), len(axis)), 100.))
++    clear_terrain_intrusions(terrain, tmp_path, LocalCoordinates(), box(-6, -6, 6, 6), log=lambda _: None)
++    assert terrain.Z[8, 8] == 99.8
++    assert terrain.Z[8, 8] < terrain.Z[8, 9] < terrain.Z[8, 10] < 100.
++    np.testing.assert_array_equal(terrain.Z[:, 11:], 100.)
 diff --git a/tools/defectos.py b/tools/defectos.py
 index c4f359f..e535237 100644
 --- a/tools/defectos.py
