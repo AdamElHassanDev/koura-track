@@ -185,7 +185,7 @@ def build_ribbon(data, proj, *, ds=0.5, lanes=8, height=None, smooth=9):
 
 
 def asphalt_texture(size=1024, seed=7):
-    """Tiling dark asphalt (4 m square) close to the onboard footage: dark grey, fine aggregate."""
+    """Four-metre asphalt tile with faded grey colour and fine aggregate."""
     from PIL import Image, ImageFilter
 
     rng = np.random.default_rng(seed)
@@ -194,8 +194,8 @@ def asphalt_texture(size=1024, seed=7):
                       .filter(ImageFilter.GaussianBlur(0.6)), float) - 128
     blotch = np.asarray(Image.fromarray(((rng.normal(0, 1, (size // 32, size // 32)) * 40) + 128)
                                         .clip(0, 255).astype(np.uint8)).resize((size, size), Image.BICUBIC), float) - 128
-    grey = 72 + fine * 0.9 + blotch * 0.12
-    rgb = np.stack([grey, grey * 0.99, grey * 1.01], axis=-1).clip(0, 255).astype(np.uint8)
+    grey = 108 + fine * 0.4 + blotch * 0.13
+    rgb = np.stack([grey * 1.012, grey, grey * 0.986], axis=-1).clip(0, 255).astype(np.uint8)
     return Image.fromarray(rgb)
 
 

@@ -2835,7 +2835,7 @@ index 8aba20d..64c3e4d 100644
          return EU
      return GENERIC
 diff --git a/openlaps/roads.py b/openlaps/roads.py
-index cc51fa9..add7482 100644
+index cc51fa9..5d71763 100644
 --- a/openlaps/roads.py
 +++ b/openlaps/roads.py
 @@ -19,6 +19,7 @@ Pasos del algoritmo (ver README para la explicación larga):
@@ -3337,7 +3337,7 @@ index cc51fa9..add7482 100644
  def _superficie_comun(scene, piezas, extra, en_estructura, celda, banda, sigma, cuenta):
      """Un nivel del repaso (ver armonizar_calzadas): ajusta `piezas` (y `extra`, que solo opina y se mueve donde
      va a ras de las demás) a una superficie común. Devuelve los campos para lo que va pegado a la calzada."""
-@@ -1798,6 +2094,174 @@ def _agrupar_cruces(net, solape_min=0.5):
+@@ -1798,6 +2094,186 @@ def _agrupar_cruces(net, solape_min=0.5):
      return out, cascos
  
  
@@ -3379,7 +3379,31 @@ index cc51fa9..add7482 100644
 +        log(f"  Karting Mania: {len(removed)} automatic filler triangles removed ({erased.area:.1f} m²)")
 +
 +
-+def _pista_kart(net, scene, road_polys, carve_pts, surf_pts, log=print):
++def _kart_plane(net, poly):
++    bx0, by0, bx1, by1 = poly.bounds
++    gx, gy = np.meshgrid(np.arange(bx0, bx1, 1.0), np.arange(by0, by1, 1.0))
++    gx, gy = gx.ravel(), gy.ravel()
++    inside = shapely.contains_xy(poly, gx, gy)
++    gp = np.column_stack([gx[inside], gy[inside]])
++    cx, cy = gp.mean(axis=0)
++    A = np.column_stack([np.ones(len(gp)), gp[:, 0] - cx, gp[:, 1] - cy])
++    coef = np.linalg.lstsq(A, net.dem_z(gp[:, 0], gp[:, 1]), rcond=None)[0]
++    if "grade" in KART:
++        # Preserve the terrain-derived datum and apply the surveyed relative grade.
++        coef[1:] = KART["grade"]
++    else:
++        pend = float(np.hypot(coef[1], coef[2]))
++        tope = float(KART.get("max_slope", 0.025))
++        if pend > tope:
++            coef[1:] *= tope / pend
++
++    def plano(xy):
++        return coef[0] + coef[1] * (xy[:, 0] - cx) + coef[2] * (xy[:, 1] - cy)
++
++    return plano, coef, gp, cx, cy
++
++
++def _pista_kart(net, scene, road_polys, carve_pts, surf_pts, log=print, *, plane=None):
 +    """Koura: Karting Mania as one purpose-built surface instead of ordinary streets. The asphalt outline comes
 +    traced from the aerial image (koura/kart_pts.py). It lies on a single plane fitted to the ground under it,
 +    so it is perfectly smooth, and the terrain is carved to that plane."""
@@ -3404,19 +3428,7 @@ index cc51fa9..add7482 100644
 +            offset += len(xy)
 +        if points:
 +            parts.append((np.vstack(points), np.vstack(triangles), material, physics))
-+    bx0, by0, bx1, by1 = poly.bounds
-+    gx, gy = np.meshgrid(np.arange(bx0, bx1, 1.0), np.arange(by0, by1, 1.0))
-+    gx, gy = gx.ravel(), gy.ravel()
-+    inside = shapely.contains_xy(poly, gx, gy)
-+    gp = np.column_stack([gx[inside], gy[inside]])
-+    cx, cy = float(gp[:, 0].mean()), float(gp[:, 1].mean())
-+    A = np.column_stack([np.ones(len(gp)), gp[:, 0] - cx, gp[:, 1] - cy])
-+    coef = np.linalg.lstsq(A, net.dem_z(gp[:, 0], gp[:, 1]), rcond=None)[0]
-+    pend = float(np.hypot(coef[1], coef[2]))
-+    tope = float(KART.get("max_slope", 0.025))        # a kart track is close to level; the 30 m ground model
-+    if pend > tope:                                    # only shows the hillside around it
-+        coef[1:] *= tope / pend
-+    plano = lambda xy: coef[0] + coef[1] * (xy[:, 0] - cx) + coef[2] * (xy[:, 1] - cy)
++    plano, coef, gp, cx, cy = plane if plane is not None else _kart_plane(net, poly)
 +    if "surfaces" in KART and "kart_asphalt" not in scene.materials:
 +        from PIL import Image, ImageOps
 +        from .textures import png
@@ -3512,7 +3524,7 @@ index cc51fa9..add7482 100644
  def _altura_cruce(inc, centros):
      """Función (xy Nx2) -> z de la superficie de un cruce.
  
-@@ -1888,7 +2352,7 @@ def _caras_en_vado(net, e, pos, faces):
+@@ -1888,7 +2364,7 @@ def _caras_en_vado(net, e, pos, faces):
  
  
  def build_roads(net: RoadNetwork, scene, buildings_poly=None, water_poly=None, urban_poly=None, log=print,
@@ -3521,7 +3533,50 @@ index cc51fa9..add7482 100644
      """Genera calzadas, cruces, rayas, topes, banquetas, defensas, puentes y túneles.
  
      Devuelve un dict con los datos que necesitan el terreno, la vegetación y la textura del suelo.
-@@ -2079,6 +2543,8 @@ def build_roads(net: RoadNetwork, scene, buildings_poly=None, water_poly=None, u
+@@ -1905,6 +2381,20 @@ def build_roads(net: RoadNetwork, scene, buildings_poly=None, water_poly=None, u
+     tunnel_pts = []
+     stats = {"km": 0.0, "topes": 0, "pasos": 0, "defensa_m": 0.0, "cruces": 0}
+     skirts = []
++    entrance_edge = None
++    kart_plane = None
++    if KART and "entrance" in KART:
++        from koura.kart.approach import fit_entrance, trim_entrance
++
++        entrance = KART["entrance"]
++        options = [edge for edge in net.edges if edge.P is not None and set(edge.way_ids) == {-4}]
++        if not options:
++            raise ValueError("Could not identify the dedicated Karting Mania service road")
++        entrance_edge = min(options, key=lambda edge: float(np.min(
++            np.linalg.norm(edge.P[[0, -1]] - entrance["destination"], axis=1))))
++        kart_plane = _kart_plane(net, KART["poly"])
++        peak = fit_entrance(entrance_edge, entrance, kart_plane[0], kart_plane[1][1:], KART["poly"])
++        log(f"  Karting Mania entrance: {entrance['blend_m']:.1f} m transition, {peak:.1f}% peak grade")
+ 
+     # ---- calzadas
+     for e in net.edges:
+@@ -1932,8 +2422,11 @@ def build_roads(net: RoadNetwork, scene, buildings_poly=None, water_poly=None, u
+                 # el trozo que va bajo el agua pisa distinto: frena y patina (antes el vado solo se veía)
+                 _add_marcado(scene, None, "calzada", mat, *_solo_usados(pos, uv, faces[mojadas]), "MXVADO")
+                 pos, uv, faces = _solo_usados(pos, uv, faces[~mojadas])
++            if e is entrance_edge:
++                pos, uv, faces = trim_entrance(pos, uv, faces, KART["poly"])
+             if len(faces):
+-                _add_marcado(scene, "aparte" if (e.bridge or e.tunnel) else None, "calzada", mat, pos, uv, faces, e.phys)
++                separate = e.bridge or e.tunnel or e is entrance_edge
++                _add_marcado(scene, "aparte" if separate else None, "calzada", mat, pos, uv, faces, e.phys)
+             stats["km"] += (b - a) / 1000
+             # faldón lateral (tapa huecos con el terreno): se añade al final, cuando ya se sabe
+             # dónde hay otra calzada al lado (ahí el faldón asomaba como un muro en sierra)
+@@ -1943,6 +2436,8 @@ def build_roads(net: RoadNetwork, scene, buildings_poly=None, water_poly=None, u
+             ring = np.vstack([left, right[::-1]])
+             if len(ring) >= 4:
+                 pg = Polygon(ring).buffer(0)
++                if e is entrance_edge:
++                    pg = pg.difference(KART["poly"])
+                 if not pg.is_empty:
+                     road_polys.append((pg, e))
+                     if e.tunnel:
+@@ -2079,6 +2574,8 @@ def build_roads(net: RoadNetwork, scene, buildings_poly=None, water_poly=None, u
              verts, faces = np.vstack(vs), np.vstack(fs)
          if len(faces) == 0:
              continue
@@ -3530,11 +3585,11 @@ index cc51fa9..add7482 100644
          # altura: mezcla de los planos de cada calle que llega (ver _altura_cruce)
          zf = _altura_cruce(inc, centros)
          z = zf(verts)
-@@ -2131,15 +2597,70 @@ def build_roads(net: RoadNetwork, scene, buildings_poly=None, water_poly=None, u
+@@ -2131,15 +2628,70 @@ def build_roads(net: RoadNetwork, scene, buildings_poly=None, water_poly=None, u
          # solo el contorno del cruce (los vértices de earcut están todos en el contorno)
          surf_pts.append(pos)
  
-+    _pista_kart(net, scene, road_polys, carve_pts, surf_pts, log)
++    _pista_kart(net, scene, road_polys, carve_pts, surf_pts, log, plane=kart_plane)
      if net.islands:
          _island_meshes(net, scene, carve_pts, ortho, proj)
      road_union = unary_union([p for p, _ in road_polys]) if road_polys else None
@@ -3603,7 +3658,7 @@ index cc51fa9..add7482 100644
      if rails:
          stats["vias_m"] = _rieles(scene, rails, carve_pts)
      _crossings_and_bumps(net, scene, stats)
-@@ -2467,14 +2988,32 @@ def _line(scene, e, a, b, offset, width, mat, dashed=None):
+@@ -2467,14 +3019,32 @@ def _line(scene, e, a, b, offset, width, mat, dashed=None):
          scene.add("rayas", mat, p, uv, f)
  
  

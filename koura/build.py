@@ -105,7 +105,7 @@ def fetch_osm():
 def px2ll(p):
     return {"lon": 35.851135 + p[0] * 0.0000026823, "lat": 34.328694 - p[1] * 0.0000022148}
 
-def inject_kart(data):
+def inject_kart(data, entrance=()):
     """Rough Karting Mania from hand-placed points on evidence/karting_mania_aerial.png (replaced by WP11)."""
     els = data["elements"]; nid = [-1000]; ids = {}
     def node(p):
@@ -134,6 +134,9 @@ def inject_kart(data):
     el["geometry"].insert(k + 1, jn); el["nodes"].insert(k + 1, jid)
     log(f"  kart entrance joined to way {el['id']} at {d:.1f} m")
     wE = way(-4, kart_pts.ENTR2, 5, "Karting Mania entrance"); wE["nodes"][0] = jid; wE["geometry"][0] = jn
+    for index, (lat, lon) in enumerate(entrance):
+        wE["nodes"].append(node(("entrance", index)))
+        wE["geometry"].append({"lat": lat, "lon": lon})
     els += [wE]
     return data
 
@@ -336,7 +339,14 @@ if fine_boxes:
     margin = args.tesela * math.sqrt(2)
     fine_area = unary_union([box(*bounds) for bounds in fine_boxes]).buffer(margin).intersection(zona.buffer(margin))
     prefetch_imagery(fine_area, raster=fine_ortho, padding=0)
-raw = connect_crossings(inject_kart(fetch_osm()))
+entrance_path = kart_data.get("entrance_link", {}).get("path", ()) if kart_data and zona.covers(kart["poly"].centroid) else ()
+if entrance_path:
+    allowed = ZONE["fine_boxes"]["karting_mania"]
+    points = [[p["lat"], p["lon"]] for p in map(px2ll, kart_pts.ENTR2)] + entrance_path
+    if any(not (allowed["south"] < lat < allowed["north"] and allowed["west"] < lon < allowed["east"])
+           for lat, lon in points):
+        raise ValueError("Karting Mania entrance profile must stay inside the site")
+raw = connect_crossings(inject_kart(fetch_osm(), entrance_path))
 from openlaps import config as _C
 _C.CURB_HEIGHT = 0.05      # owner: kerbs were too high and broke the car; low enough to ride over
 _C.SIDEWALK_CLASSES = set()  # owner: the grey paved strips at junctions looked like parking strips and the kerbs broke the car.

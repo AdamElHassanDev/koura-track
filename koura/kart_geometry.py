@@ -57,8 +57,21 @@ def surveyed_geometry(data, proj, *, racing_footprint=None):
     paved_area = unary_union(areas)
     # Ground between separate lanes is intentional, including the infield.
     no_auto_fill = Polygon(outline.exterior).union(paved_area).buffer(4.0)
-    return {"name": "Karting Mania", "poly": paved_area, "surfaces": surfaces,
-            "length": line.length, "outline": outline, "no_auto_fill": no_auto_fill}
+    result = {"name": "Karting Mania", "poly": paved_area, "surfaces": surfaces,
+              "length": line.length, "outline": outline, "no_auto_fill": no_auto_fill}
+    if "grade_percent_east_north" in data:
+        grade = np.asarray(data["grade_percent_east_north"], dtype=float)
+        if grade.shape != (2,) or not np.isfinite(grade).all():
+            raise ValueError("Karting Mania grade requires finite east and north percentages")
+        result["grade"] = grade / 100.0
+    if "entrance_link" in data:
+        entrance = data["entrance_link"]
+        points = project_ring(proj, entrance["path"])
+        blend = float(entrance["blend_m"])
+        if not np.isfinite(blend) or blend <= 0 or not LineString(points).is_simple:
+            raise ValueError("Karting Mania entrance needs a simple path and a positive blend length")
+        result["entrance"] = {"destination": points[-1], "blend_m": blend}
+    return result
 
 
 def read_layout(path, proj):

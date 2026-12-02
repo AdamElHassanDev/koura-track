@@ -82,7 +82,17 @@ def main():
     projection = LocalProjection.marco(origin["lat"], origin["lon"], (-100, -100, 100, 100))
     if args.kart_survey:
         kart = json.loads(args.kart_survey.read_text())
-        paths = [("Karting Mania", kart["centreline"], kart["closed"])]
+        route = kart["centreline"]
+        if kart.get("direction") and kart.get("start_line"):
+            from kart_layout import _read_trace
+
+            trace = _read_trace(kart, "centreline", projection, direction=kart["direction"])
+            lat, lon = kart["start_line"]
+            start = np.array(projection.to_local(lon, lat)).reshape(1, 2)
+            trace = trace.from_start(trace.station_of(start, "start_line")[0])
+            lon, lat = projection.to_lonlat(*trace.xy[:-1].T)
+            route = np.column_stack((lat, lon))
+        paths = [("Karting Mania", route, kart["closed"])]
     else:
         names = args.routes or list(zone["routes"])
         paths = [(name, zone["routes"][name]["polyline"], zone["routes"][name]["closed"]) for name in names]
