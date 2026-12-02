@@ -1611,7 +1611,7 @@ index 0000000..6a3d1fb
 +    return {**osm, "ways": list(ways.values())} if counts["applied"] else osm
 diff --git a/openlaps/koura_scenery.py b/openlaps/koura_scenery.py
 new file mode 100644
-index 0000000..09e5c26
+index 0000000..72f1f42
 --- /dev/null
 +++ b/openlaps/koura_scenery.py
 @@ -0,0 +1,637 @@
@@ -1920,7 +1920,7 @@ index 0000000..09e5c26
 +
 +    def __init__(self, scene, surfaces=None):
 +        self.pieces = [piece for (group, _, phys), pieces in scene.pieces.items()
-+                       if group == "calzada" and phys and (surfaces is None or phys in surfaces)
++                       if group in ("calzada", "pista") and phys and (surfaces is None or phys in surfaces)
 +                       for piece in pieces]
 +        boxes = [box(*piece.pos[:, :2].min(axis=0), *piece.pos[:, :2].max(axis=0)) for piece in self.pieces]
 +        self.index = shapely.STRtree(boxes)
@@ -2835,7 +2835,7 @@ index 8aba20d..64c3e4d 100644
          return EU
      return GENERIC
 diff --git a/openlaps/roads.py b/openlaps/roads.py
-index cc51fa9..f611cb5 100644
+index cc51fa9..33069c8 100644
 --- a/openlaps/roads.py
 +++ b/openlaps/roads.py
 @@ -19,6 +19,7 @@ Pasos del algoritmo (ver README para la explicación larga):
@@ -3337,7 +3337,7 @@ index cc51fa9..f611cb5 100644
  def _superficie_comun(scene, piezas, extra, en_estructura, celda, banda, sigma, cuenta):
      """Un nivel del repaso (ver armonizar_calzadas): ajusta `piezas` (y `extra`, que solo opina y se mueve donde
      va a ras de las demás) a una superficie común. Devuelve los campos para lo que va pegado a la calzada."""
-@@ -1798,6 +2094,143 @@ def _agrupar_cruces(net, solape_min=0.5):
+@@ -1798,6 +2094,171 @@ def _agrupar_cruces(net, solape_min=0.5):
      return out, cascos
  
  
@@ -3424,7 +3424,24 @@ index cc51fa9..f611cb5 100644
 +        scene.textures[key] = png(image)
 +        scene.material("kart_asphalt", key, specular=0.08, ambient=0.42, diffuse=0.56)
 +    surfaces_xyz = []
++    ribbon = KART.get("ribbon")
 +    for xy, faces, material, physics in parts:
++        if ribbon is not None and physics == "KART":
++            # Koura 2026-12-02: the racing surface is a structured ribbon (koura/kart/ribbon.py) in its own
++            # group, so the road smoothing and harmonising passes (which made the 13.9 cm seams) never touch it.
++            rxy, ruv, rfaces = ribbon
++            rpos = np.column_stack([rxy, plano(rxy)])
++            if "kart_asphalt_v2" not in scene.materials:
++                from koura.kart.ribbon import asphalt_texture
++                from .textures import png
++
++                image = asphalt_texture()
++                scene.images["kart_asphalt_v2.png"] = image
++                scene.textures["kart_asphalt_v2.png"] = png(image)
++                scene.material("kart_asphalt_v2", "kart_asphalt_v2.png", specular=0.08)
++            scene.add("pista", "kart_asphalt_v2", rpos, ruv, rfaces, phys="KART")
++            surfaces_xyz.append(rpos)
++            continue
 +        pos = np.column_stack([xy, plano(xy)])
 +        _add_marcado(scene, "relleno", "calzada", material, pos, xy / 14.0, faces, physics)
 +        surfaces_xyz.append(pos)
@@ -3432,8 +3449,19 @@ index cc51fa9..f611cb5 100644
 +    best = min((e for e in net.edges if e.P is not None),
 +               key=lambda e: float(np.min(np.hypot(e.P[:, 0] - cx, e.P[:, 1] - cy))))
 +    road_polys.append((poly, best))
-+    carve_pts.append(np.column_stack([pos, np.full(len(pos), 1.2)]))
-+    carve_pts.append(np.column_stack([gp, plano(gp), np.full(len(gp), 1.0)]))
++    site = KART.get("site")
++    if site is not None:
++        # Koura 2026-12-02 (height reserve lifted for this site): the whole venue, infield and verges included,
++        # is levelled to the track plane, grass 6 cm under the asphalt. Banks only start outside the site, so
++        # parallel runs no longer sit in a trench between grass slopes.
++        sx0, sy0, sx1, sy1 = site.bounds
++        sx, sy = np.meshgrid(np.arange(sx0, sx1, 1.0), np.arange(sy0, sy1, 1.0))
++        sx, sy = sx.ravel(), sy.ravel()
++        sg = np.column_stack([sx, sy])[shapely.contains_xy(site, sx, sy)]
++        carve_pts.append(np.column_stack([sg, plano(sg) + 0.19, np.full(len(sg), 1.0)]))
++    else:
++        carve_pts.append(np.column_stack([pos, np.full(len(pos), 1.2)]))
++        carve_pts.append(np.column_stack([gp, plano(gp), np.full(len(gp), 1.0)]))
 +    surf_pts.append(pos)
 +    log(f"  {KART.get('name', 'kart')}: {poly.area:.0f} m² de asfalto en un plano, pendiente "
 +        f"{100 * float(np.hypot(coef[1], coef[2])):.1f} %, cota {coef[0]:.1f} m")
@@ -3481,7 +3509,7 @@ index cc51fa9..f611cb5 100644
  def _altura_cruce(inc, centros):
      """Función (xy Nx2) -> z de la superficie de un cruce.
  
-@@ -1888,7 +2321,7 @@ def _caras_en_vado(net, e, pos, faces):
+@@ -1888,7 +2349,7 @@ def _caras_en_vado(net, e, pos, faces):
  
  
  def build_roads(net: RoadNetwork, scene, buildings_poly=None, water_poly=None, urban_poly=None, log=print,
@@ -3490,7 +3518,7 @@ index cc51fa9..f611cb5 100644
      """Genera calzadas, cruces, rayas, topes, banquetas, defensas, puentes y túneles.
  
      Devuelve un dict con los datos que necesitan el terreno, la vegetación y la textura del suelo.
-@@ -2079,6 +2512,8 @@ def build_roads(net: RoadNetwork, scene, buildings_poly=None, water_poly=None, u
+@@ -2079,6 +2540,8 @@ def build_roads(net: RoadNetwork, scene, buildings_poly=None, water_poly=None, u
              verts, faces = np.vstack(vs), np.vstack(fs)
          if len(faces) == 0:
              continue
@@ -3499,7 +3527,7 @@ index cc51fa9..f611cb5 100644
          # altura: mezcla de los planos de cada calle que llega (ver _altura_cruce)
          zf = _altura_cruce(inc, centros)
          z = zf(verts)
-@@ -2131,15 +2566,70 @@ def build_roads(net: RoadNetwork, scene, buildings_poly=None, water_poly=None, u
+@@ -2131,15 +2594,70 @@ def build_roads(net: RoadNetwork, scene, buildings_poly=None, water_poly=None, u
          # solo el contorno del cruce (los vértices de earcut están todos en el contorno)
          surf_pts.append(pos)
  
@@ -3572,7 +3600,7 @@ index cc51fa9..f611cb5 100644
      if rails:
          stats["vias_m"] = _rieles(scene, rails, carve_pts)
      _crossings_and_bumps(net, scene, stats)
-@@ -2467,14 +2957,32 @@ def _line(scene, e, a, b, offset, width, mat, dashed=None):
+@@ -2467,14 +2985,32 @@ def _line(scene, e, a, b, offset, width, mat, dashed=None):
          scene.add("rayas", mat, p, uv, f)
  
  
@@ -4257,3 +4285,26 @@ index 0000000..fa328b7
 +    edge.Z = np.array([180, 181, 181])
 +    assert _marking_ranges(edge, [(2, 7), (8, 18)], box(5, -2, 12, 2)) == [(2, 5), (12, 18)]
 +    np.testing.assert_array_equal(edge.Z, [180, 181, 181])
+diff --git a/tools/defectos.py b/tools/defectos.py
+index c4f359f..e535237 100644
+--- a/tools/defectos.py
++++ b/tools/defectos.py
+@@ -17,7 +17,8 @@ from scipy.spatial import cKDTree
+ sys.path.insert(0, os.path.dirname(__file__))
+ from render import load_glb, render  # noqa: E402
+ 
+-PLANAS = ("calzada", "banqueta_banqueta", "cruce", "asfalto")
++CALZADAS = ("calzada", "1KART_pista_")
++PLANAS = (*CALZADAS, "banqueta_banqueta", "cruce", "asfalto")
+ INCL_MAX = 0.35        # pendiente transversal/longitudinal razonable en una calle: < ~19°
+ 
+ 
+@@ -76,7 +77,7 @@ def main():
+             sitios.append((len(vec), float(pend[malos][i]), c[i], nombres[malos][i]))
+         sitios.sort(key=lambda s: -s[0])
+     # quiebres de rasante: diferencia de altura entre vértices de calzada muy cercanos en planta
+-    R, _ = triangulos(meshes, ("calzada",))
++    R, _ = triangulos(meshes, CALZADAS)
+     if len(R):
+         nr = np.cross(R[:, 1] - R[:, 0], R[:, 2] - R[:, 0])
+         R = R[np.abs(nr[:, 1]) / np.maximum(np.linalg.norm(nr, axis=1), 1e-12) > 0.2]

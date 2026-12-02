@@ -43,9 +43,7 @@ def sample(points, step, closed):
 
 
 def points_for_paths(glb, projection, paths, step, surface):
-    triangles = road_tris(glb, f"1{surface}_" if surface else "calzada")
-    if not len(triangles):
-        raise ValueError(f"No {surface or 'road'} triangles in {glb}")
+    triangles = road_tris(glb, f"1{surface}_") if surface else road_tris(glb)
     index = cKDTree(triangles.mean(axis=1)[:, [0, 2]])
     results = []
     for name, geographic, closed in paths:

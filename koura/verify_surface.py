@@ -120,7 +120,7 @@ def measure(glb, mesh_prefix=None):
             continue
         triangles = mesh["pos"][mesh["idx"]]
         solid.append(triangles)
-        if "calzada" in name:
+        if "calzada" in name or name.startswith("1KART_pista_"):
             roads.append(triangles)
     del meshes
     steps, seams, holes = [], [], []

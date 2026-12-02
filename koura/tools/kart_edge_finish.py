@@ -37,7 +37,8 @@ def make_finish(glb, survey_path, output):
 
     # Conform the finish to each source face. This also follows short grade
     # changes without interpolating across a break in the underlying road.
-    triangles = road_tris(glb, "1KART_calzada_kart_asphalt_")[:, :, (0, 2, 1)]
+    asphalt_meshes = ("1KART_calzada_kart_asphalt_", "1KART_pista_kart_asphalt_")
+    triangles = road_tris(glb, asphalt_meshes)[:, :, (0, 2, 1)]
     triangles[:, :, 1] *= -1
     footprints = shapely.polygons(triangles[:, :, :2])
     candidates = shapely.intersects(strip, footprints) & (shapely.area(footprints) > 0)

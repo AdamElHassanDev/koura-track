@@ -19,7 +19,7 @@ if "-h" in sys.argv or "--help" in sys.argv:
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault("OPENLAPS_CACHE", os.path.join(ROOT, "cache"))
-sys.path.insert(0, os.path.join(ROOT, "openlaps")); sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "openlaps")); sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, ROOT)
 import numpy as np
 from concurrent.futures import ThreadPoolExecutor
 from shapely.geometry import Point, box
@@ -347,6 +347,16 @@ if kart_data is None:
 if zona.covers(kart["poly"].centroid):
     if kart_data is not None and not zona.covers(kart["poly"]):
         raise SystemExit("The selected stage cuts through the surveyed Karting Mania site")
+    if kart_data is not None and "--kart-road-pipeline" not in sys.argv:
+        # Koura 2026-12-02: structured ribbon surface and a levelled site (koura/kart/ribbon.py).
+        from shapely.geometry import Polygon as _Polygon
+        from koura.kart.ribbon import build_ribbon
+
+        rpos, ruv, rfaces, _edges, rreport = build_ribbon(kart_data, proj)
+        kart["ribbon"] = (rpos[:, :2], ruv, rfaces)
+        outer = kart["outline"].exterior
+        kart["site"] = _Polygon(outer).union(kart["poly"]).buffer(3.0)
+        log(f"  Karting Mania ribbon: {json.dumps(rreport)}")
     _roads.KART = kart
     log(f"  Karting Mania: racing line {kart['length']:.1f} m, paved area {kart['poly'].area:.0f} m2")
     if kart_data is not None and any(kart_data.get(key) for key in ("kerbs", "barriers", "poles", "markings")):

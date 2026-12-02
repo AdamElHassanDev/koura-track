@@ -18,7 +18,8 @@ sys.path.insert(0, os.path.join(ROOT, "openlaps"))
 from openlaps.geo import LocalProjection  # noqa: E402
 
 
-def road_tris(path, clave="calzada"):
+def road_tris(path, clave=("calzada", "1KART_pista_")):
+    keys = (clave,) if isinstance(clave, str) else clave
     data = open(path, "rb").read()
     jl = struct.unpack_from("<I", data, 12)[0]
     js = json.loads(data[20:20 + jl])
@@ -33,12 +34,14 @@ def road_tris(path, clave="calzada"):
     out = []
     for node in js["nodes"]:
         nm = node.get("name", "")
-        if "mesh" not in node or clave not in nm or not nm.startswith("1"):
+        if "mesh" not in node or not nm.startswith("1") or not any(key in nm for key in keys):
             continue
         pr = js["meshes"][node["mesh"]]["primitives"][0]
         pos = acc(pr["attributes"]["POSITION"]).astype(np.float64)
         idx = acc(pr["indices"]).astype(np.int64).reshape(-1, 3)
         out.append(pos[idx])
+    if not out:
+        raise ValueError(f"No collision triangles matching {keys} in {path}")
     return np.concatenate(out)          # (n, 3, 3) as x, y(up), z(= -north)
 
 

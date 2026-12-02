@@ -34,7 +34,7 @@ DEM_STEP_M = 15.0
 DEM_MIN_RANGE_M = 1.0
 DEM_CHECK_BATCH = 512
 TEXTURE_CACHE_BYTES = 256 * 1024**2
-ROAD_NAME = re.compile(r"^\d+[A-Z0-9]+_calzada_")
+ROAD_NAME = re.compile(r"^(?:\d+[A-Z0-9]+_calzada_|1KART_pista_)")
 GROUND_NAME = re.compile(r"^(?:\d+[A-Z0-9]+_)?(?:terreno|suelo_fondo|horizonte|calzada|agua)_")
 VIEW_AXES = {"north": (2, -1), "east": (0, 1), "south": (2, 1), "west": (0, -1)}
 SUN = np.asarray([0.4, 0.8, 0.35], dtype=np.float32)
@@ -80,7 +80,7 @@ class Scene:
         records.sort(key=lambda row: row[0].mode == "BLEND")
         meshes, bounds, spheres, lod = zip(*records)
         self.meshes = meshes
-        self.ground = np.array([bool(GROUND_NAME.match(mesh.name)) for mesh in meshes])
+        self.ground = np.array([bool(GROUND_NAME.match(mesh.name) or ROAD_NAME.match(mesh.name)) for mesh in meshes])
         self.minimum, self.maximum = np.asarray(bounds, dtype=np.float32).transpose(1, 0, 2)
         self.center = (self.minimum + self.maximum) * 0.5
         self.radius = (self.maximum - self.minimum) * 0.5
